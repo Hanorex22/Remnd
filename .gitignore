@@ -1,0 +1,26 @@
+# Environments & Secrets
+.env
+.env.*
+!.env.example
+frontend/.env.local
+
+# Python / Backend
+backend/.venv/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+backend/*.db
+backend/*.db-wal
+backend/*.db-shm
+backend/uploads/
+
+# Node / Next.js / Capacitor
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/android/
+frontend/ios/
+
+# OS / Editor
+.DS_Store
+Thumbs.db

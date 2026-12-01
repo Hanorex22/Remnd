@@ -1,0 +1,181 @@
+@import "tailwindcss";
+
+:root,
+html.dark {
+  color-scheme: dark;
+  --bg-primary: #090d16;
+  --bg-secondary: #111827;
+  --bg-card: #151e30;
+  --bg-elevated: rgba(15, 23, 42, 0.68);
+  --bg-muted: #1e293b;
+  --bg-muted-hover: #334155;
+  --bg-topbar: rgba(2, 6, 23, 0.82);
+  --bg-drawer: #020617;
+  --border-subtle: rgba(148, 163, 184, 0.18);
+  --border-strong: #374151;
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --accent: #6366f1;
+
+  --input-background: #111827;
+  --input-text: #f9fafb;
+  --input-border: #374151;
+  --input-placeholder: #9ca3af;
+  --input-focus: #8066ff;
+  --input-focus-ring: rgba(128, 102, 255, 0.25);
+  --input-disabled-bg: #1f2937;
+  --dropdown-background: #111827;
+  --dropdown-text: #f9fafb;
+}
+
+html.light {
+  color-scheme: light;
+  --bg-primary: #f3f5f9;
+  --bg-secondary: #ffffff;
+  --bg-card: #ffffff;
+  --bg-elevated: #f8fafc;
+  --bg-muted: #f1f5f9;
+  --bg-muted-hover: #e2e8f0;
+  --bg-topbar: rgba(255, 255, 255, 0.9);
+  --bg-drawer: #ffffff;
+  --border-subtle: #e2e8f0;
+  --border-strong: #d1d5db;
+  --text-primary: #1f2937;
+  --text-secondary: #4b5563;
+  --accent: #6045f5;
+
+  --input-background: #ffffff;
+  --input-text: #1f2937;
+  --input-border: #d1d5db;
+  --input-placeholder: #9ca3af;
+  --input-focus: #6045f5;
+  --input-focus-ring: rgba(96, 69, 245, 0.16);
+  --input-disabled-bg: #f3f4f6;
+  --dropdown-background: #ffffff;
+  --dropdown-text: #1f2937;
+}
+
+body {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.card-surface {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+}
+
+.sidebar-surface {
+  background: var(--bg-secondary);
+  border-right: 1px solid var(--border-subtle);
+}
+
+.topbar-surface {
+  background: var(--bg-topbar);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.drawer-surface {
+  background: var(--bg-drawer);
+  border-color: var(--border-subtle);
+}
+
+.surface-sub {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.btn-secondary {
+  background: var(--bg-muted);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-secondary:hover {
+  background: var(--bg-muted-hover);
+}
+
+.text-muted {
+  color: var(--text-secondary);
+}
+
+.border-theme {
+  border-color: var(--border-subtle);
+}
+
+/* Unlayered form controls ensure theme tokens always beat utility surfaces */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+textarea,
+select {
+  background-color: var(--input-background);
+  color: var(--input-text);
+  border: 1px solid var(--input-border);
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"])::placeholder,
+textarea::placeholder {
+  color: var(--input-placeholder);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: var(--input-focus);
+  box-shadow: 0 0 0 3px var(--input-focus-ring);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):disabled,
+textarea:disabled,
+select:disabled {
+  background-color: var(--input-disabled-bg);
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+select option {
+  background-color: var(--dropdown-background);
+  color: var(--dropdown-text);
+}
+
+/* Ensure browser autofill respects active theme */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: var(--input-text);
+  -webkit-box-shadow: 0 0 0 1000px var(--input-background) inset;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+/* Native date/time picker indicator contrast */
+html.light input[type="date"]::-webkit-calendar-picker-indicator,
+html.light input[type="time"]::-webkit-calendar-picker-indicator,
+html.light input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  filter: none;
+  opacity: 0.75;
+  cursor: pointer;
+}
+
+html.dark input[type="date"]::-webkit-calendar-picker-indicator,
+html.dark input[type="time"]::-webkit-calendar-picker-indicator,
+html.dark input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  opacity: 0.85;
+  cursor: pointer;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+  border-radius: 9999px;
+}

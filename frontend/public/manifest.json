@@ -1,0 +1,23 @@
+{
+  "name": "LifeOS – AI Personal Assistant",
+  "short_name": "LifeOS",
+  "description": "AI Personal Assistant, Smart Reminder Engine, and Study Planner",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090d16",
+  "theme_color": "#6366f1",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    { "name": "My Day", "url": "/?view=my-day" },
+    { "name": "Study Planner", "url": "/?view=study" },
+    { "name": "Focus Mode", "url": "/?view=focus" }
+  ]
+}
