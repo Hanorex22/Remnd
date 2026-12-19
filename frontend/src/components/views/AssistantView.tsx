@@ -66,6 +66,7 @@ export function AssistantView({ onRefresh }: AssistantViewProps) {
   const [showActionsLog, setShowActionsLog] = useState(false);
   const [actionHistory, setActionHistory] = useState<ActionHistoryEntry[]>([]);
   const [dismissedConfIds, setDismissedConfIds] = useState<Record<string, boolean>>({});
+  const [mobileSessionsOpen, setMobileSessionsOpen] = useState(false);
 
   const loadSessions = async () => {
     const s = await apiFetch<SessionSummary[]>("/assistant/sessions");
@@ -136,9 +137,13 @@ export function AssistantView({ onRefresh }: AssistantViewProps) {
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-[calc(100vh-10rem)]">
-      {/* Left Sidebar: Sessions & Search */}
-      <div className="lg:col-span-3 card-surface p-3 flex flex-col gap-2.5 overflow-hidden">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 h-[calc(100dvh-10.5rem)] md:h-[calc(100dvh-7.5rem)]">
+      {/* Left Sidebar: Sessions & Search (toggleable on mobile/tablet) */}
+      <div
+        className={`lg:col-span-3 card-surface p-3 flex flex-col gap-2.5 overflow-hidden ${
+          mobileSessionsOpen ? "flex" : "hidden lg:flex"
+        }`}
+      >
         <button
           onClick={startNewConversation}
           className="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium flex items-center justify-center gap-1.5"
@@ -161,6 +166,7 @@ export function AssistantView({ onRefresh }: AssistantViewProps) {
             onClick={() => {
               setSessionId("default");
               setSearchQuery("");
+              setMobileSessionsOpen(false);
             }}
             className={`w-full text-left px-2.5 py-2 rounded-lg text-xs truncate ${
               sessionId === "default" ? "bg-indigo-600 text-white" : "surface-sub"
@@ -176,6 +182,7 @@ export function AssistantView({ onRefresh }: AssistantViewProps) {
                 onClick={() => {
                   setSessionId(s.session_id);
                   setSearchQuery("");
+                  setMobileSessionsOpen(false);
                 }}
                 className={`w-full text-left px-2.5 py-2 rounded-lg text-xs truncate ${
                   sessionId === s.session_id ? "bg-indigo-600 text-white" : "surface-sub"
@@ -189,6 +196,7 @@ export function AssistantView({ onRefresh }: AssistantViewProps) {
         <button
           onClick={() => {
             setShowActionsLog(!showActionsLog);
+            setMobileSessionsOpen(false);
             if (!showActionsLog) loadActions().catch(() => undefined);
           }}
           className="w-full py-1.5 px-2.5 rounded-lg btn-secondary text-xs flex items-center justify-center gap-1.5"
@@ -198,24 +206,32 @@ export function AssistantView({ onRefresh }: AssistantViewProps) {
       </div>
 
       {/* Main Chat / Action History Area */}
-      <div className="lg:col-span-9 card-surface p-5 flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between pb-3 border-b border-theme">
-          <div className="flex items-center gap-2.5">
-            <Bot className="w-5 h-5 text-indigo-400" />
-            <div>
-              <h2 className="font-semibold text-base">AI Personal Assistant</h2>
-              <p className="text-xs text-muted">Context-aware LifeOS planner with confirmation-gated actions</p>
+      <div className={`lg:col-span-9 card-surface p-3 sm:p-5 flex flex-col overflow-hidden min-w-0 ${mobileSessionsOpen ? "hidden lg:flex" : "flex"}`}>
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-theme">
+          <div className="flex items-center gap-2 min-w-0">
+            <Bot className="w-5 h-5 text-indigo-400 shrink-0" />
+            <div className="min-w-0">
+              <h2 className="font-semibold text-sm sm:text-base truncate">AI Personal Assistant</h2>
+              <p className="hidden sm:block text-xs text-muted truncate">Context-aware LifeOS planner with confirmation-gated actions</p>
             </div>
           </div>
-          {messages.some((m) => m.role === "assistant") && !showActionsLog && (
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
-              onClick={regenerateLast}
-              disabled={sending}
-              className="px-2.5 py-1 rounded-lg btn-secondary text-xs flex items-center gap-1"
+              onClick={() => setMobileSessionsOpen(!mobileSessionsOpen)}
+              className="lg:hidden px-2.5 py-1.5 rounded-lg btn-secondary text-xs flex items-center gap-1"
             >
-              <RotateCcw className="w-3.5 h-3.5" /> Regenerate
+              <History className="w-3.5 h-3.5" /> Chats
             </button>
-          )}
+            {messages.some((m) => m.role === "assistant") && !showActionsLog && (
+              <button
+                onClick={regenerateLast}
+                disabled={sending}
+                className="px-2.5 py-1.5 rounded-lg btn-secondary text-xs flex items-center gap-1"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Regenerate</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {showActionsLog ? (
@@ -238,12 +254,12 @@ export function AssistantView({ onRefresh }: AssistantViewProps) {
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap gap-1.5 py-3 border-b border-theme">
+            <div className="flex flex-nowrap sm:flex-wrap gap-1.5 py-2.5 border-b border-theme overflow-x-auto no-scrollbar">
               {SAMPLE_COMMANDS.map((cmd) => (
                 <button
                   key={cmd}
                   onClick={() => sendMessage(cmd)}
-                  className="px-2.5 py-1 rounded-full btn-secondary hover:bg-indigo-600/30 text-[11px] text-muted transition"
+                  className="px-2.5 py-1 rounded-full btn-secondary hover:bg-indigo-600/30 text-[11px] text-muted transition whitespace-nowrap shrink-0"
                 >
                   {cmd}
                 </button>

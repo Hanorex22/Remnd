@@ -193,6 +193,35 @@ export function LifeOSApp() {
     };
   }, [user, loadWorkspaceData]);
 
+  // Auto-collapse sidebar on tablet portrait/landscape (768px-1023px) for optimal space
+  useEffect(() => {
+    const syncSidebarForViewport = () => {
+      const w = window.innerWidth;
+      if (w >= 768 && w < 1024) {
+        setCollapsed(true);
+      } else if (w >= 1280) {
+        setCollapsed(false);
+      }
+    };
+    syncSidebarForViewport();
+    window.addEventListener("resize", syncSidebarForViewport);
+    return () => window.removeEventListener("resize", syncSidebarForViewport);
+  }, []);
+
+  // Close overlays cleanly on Android/browser Escape key
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMobileMenuOpen(false);
+        setNotifOpen(false);
+        setQuickAddOpen(false);
+        setSearchResults(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const toggleTheme = async () => {
     if (!userSettings) return;
     const next = userSettings.theme === "dark" ? "light" : "dark";
@@ -288,10 +317,10 @@ export function LifeOSApp() {
   const unreadCount = notificationLogs.filter((n) => !n.is_read).length;
 
   return (
-    <div className="min-h-screen flex">
-      {/* Desktop Sidebar */}
+    <div className="min-h-screen-dvh flex max-w-full overflow-x-hidden">
+      {/* Desktop & Tablet Sidebar */}
       <aside
-        className={`hidden md:flex flex-col sidebar-surface transition-all duration-200 ${
+        className={`hidden md:flex flex-col sidebar-surface transition-all duration-200 sticky top-0 h-screen-dvh ${
           collapsed ? "w-20" : "w-64"
         } shrink-0`}
       >
@@ -349,17 +378,32 @@ export function LifeOSApp() {
         </div>
       </aside>
 
-      {/* Mobile Drawer */}
+      {/* Mobile Full Navigation Drawer ("More" & Hamburger) */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 md:hidden bg-black/60 flex">
-          <div className="w-64 drawer-surface h-full p-4 flex flex-col border-r">
-            <div className="flex items-center justify-between pb-4 border-b border-theme">
-              <span className="font-bold">LifeOS</span>
-              <button onClick={() => setMobileMenuOpen(false)}>
+        <div
+          className="fixed inset-0 z-50 md:hidden bg-black/60 backdrop-blur-xs flex"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <div
+            className="w-[min(18rem,85vw)] drawer-surface h-full pt-safe pb-safe flex flex-col border-r"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-4 flex items-center justify-between border-b border-theme">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center text-white">
+                  <Sparkles className="w-3.5 h-3.5" />
+                </div>
+                <span className="font-bold">LifeOS</span>
+              </div>
+              <button
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close navigation menu"
+                className="p-2 rounded-lg btn-secondary border-0 touch-target flex items-center justify-center"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto py-3 space-y-1">
+            <div className="flex-1 overflow-y-auto p-3 space-y-1">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -369,36 +413,53 @@ export function LifeOSApp() {
                       setActiveView(item.id);
                       setMobileMenuOpen(false);
                     }}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium ${
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium touch-target ${
                       activeView === item.id ? "bg-indigo-600 text-white" : "text-muted hover:bg-[var(--bg-muted)]"
                     }`}
                   >
-                    <Icon className="w-4 h-4" />
-                    {item.label}
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
                   </button>
                 );
               })}
+            </div>
+            <div className="p-3 border-t border-theme">
+              <button
+                onClick={() => {
+                  clearTokens();
+                  setUser(null);
+                  setMobileMenuOpen(false);
+                }}
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-rose-500 hover:bg-[var(--bg-muted)] touch-target"
+              >
+                <LogOut className="w-4 h-4 shrink-0" />
+                Sign Out
+              </button>
             </div>
           </div>
         </div>
       )}
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 max-w-full">
         {/* Top Bar */}
-        <header className="h-16 px-4 md:px-6 topbar-surface flex items-center justify-between gap-3 sticky top-0 z-30 backdrop-blur-md">
-          <div className="flex items-center gap-3 flex-1 max-w-xl">
-            <button onClick={() => setMobileMenuOpen(true)} className="md:hidden p-2 rounded-lg btn-secondary">
+        <header className="min-h-14 sm:h-16 pt-safe px-3 sm:px-4 md:px-6 topbar-surface flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30 backdrop-blur-md">
+          <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 max-w-xl">
+            <button
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="md:hidden p-2 rounded-lg btn-secondary touch-target flex items-center justify-center shrink-0"
+            >
               <Menu className="w-4 h-4" />
             </button>
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-muted absolute left-3 top-2.5" />
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-4 h-4 text-muted absolute left-2.5 sm:left-3 top-2.5 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => runSmartSearch(e.target.value)}
-                placeholder="Smart Search tasks, notes, study topics, history..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl text-xs"
+                placeholder="Search tasks, notes, study..."
+                className="w-full pl-8 sm:pl-9 pr-2.5 py-2 rounded-xl text-xs"
               />
               {searchResults && (
                 <div className="absolute left-0 right-0 top-11 card-surface p-3 shadow-2xl z-40 max-h-80 overflow-y-auto space-y-2 text-xs">
@@ -474,7 +535,7 @@ export function LifeOSApp() {
         </header>
 
         {/* Active View */}
-        <main className="flex-1 p-4 md:p-6 overflow-y-auto">
+        <main className="flex-1 p-3 sm:p-4 md:p-6 pb-24 md:pb-6 overflow-y-auto min-w-0">
           {activeView === "dashboard" && (
             <DashboardView
               user={user}
@@ -524,6 +585,45 @@ export function LifeOSApp() {
       </div>
 
       <QuickAddModal open={quickAddOpen} onClose={() => setQuickAddOpen(false)} onCreated={loadWorkspaceData} />
+
+      {/* Mobile Bottom Navigation Bar (Android / Small Screens) */}
+      <nav
+        aria-label="Mobile quick navigation"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 topbar-surface border-t border-theme border-b-0 backdrop-blur-md pb-safe"
+      >
+        <div className="grid grid-cols-5">
+          {[
+            { id: "dashboard", label: "Home", icon: Home },
+            { id: "my-day", label: "My Day", icon: Sun },
+            { id: "study", label: "Study", icon: BookOpen },
+            { id: "tasks", label: "Tasks", icon: CheckSquare },
+          ].map((it) => {
+            const Icon = it.icon;
+            const active = activeView === it.id;
+            return (
+              <button
+                key={it.id}
+                onClick={() => setActiveView(it.id)}
+                className={`flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium touch-target ${
+                  active ? "text-indigo-500" : "text-muted"
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{it.label}</span>
+              </button>
+            );
+          })}
+          <button
+            onClick={() => setMobileMenuOpen(true)}
+            className={`flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium touch-target ${
+              !["dashboard", "my-day", "study", "tasks"].includes(activeView) ? "text-indigo-500" : "text-muted"
+            }`}
+          >
+            <Menu className="w-4 h-4" />
+            <span>More</span>
+          </button>
+        </div>
+      </nav>
       <NotificationCenter
         open={notifOpen}
         onClose={() => setNotifOpen(false)}

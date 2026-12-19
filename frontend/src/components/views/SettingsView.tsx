@@ -497,7 +497,7 @@ export function SettingsView({ user, settings, onUpdated, onOpenRecycleBin }: Se
               <Bell className="w-3.5 h-3.5" /> Request Push Permission
             </button>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
             <div>
               <label className="block text-[11px] text-muted mb-1">Default Interval (m)</label>
               <input type="number" min={1} value={form.default_reminder_interval_minutes} onChange={(e) => setForm({ ...form, default_reminder_interval_minutes: Number(e.target.value) })} className="w-full px-3 py-2 rounded-xl surface-sub text-xs" />
@@ -564,7 +564,7 @@ export function SettingsView({ user, settings, onUpdated, onOpenRecycleBin }: Se
         {/* Appearance & AI */}
         <div className="space-y-3 pt-4 border-t border-theme">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Appearance & AI Personal Assistant</h3>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
             <div>
               <label className="block text-[11px] text-muted mb-1">Theme</label>
               <select value={form.theme} onChange={(e) => setForm({ ...form, theme: e.target.value })} className="w-full px-3 py-2 rounded-xl surface-sub text-xs">

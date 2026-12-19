@@ -39,6 +39,9 @@ export function CalendarView({ onRequestDelete }: CalendarViewProps) {
   };
 
   useEffect(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setMode("agenda");
+    }
     loadCalendar().catch(() => undefined);
   }, []);
 
@@ -269,25 +272,27 @@ export function CalendarView({ onRequestDelete }: CalendarViewProps) {
       )}
 
       {mode === "monthly" && (
-        <div className="grid grid-cols-7 gap-2">
-          {monthDays.map((d) => {
-            const count =
-              events.filter((e) => e.start_at.slice(0, 10) === d).length +
-              studySessions.filter((s) => s.date === d).length;
-            return (
-              <div
-                key={d}
-                onClick={() => {
-                  setSelectedDate(d);
-                  setMode("daily");
-                }}
-                className={`card-surface p-2.5 cursor-pointer min-h-[68px] ${d === selectedDate ? "border-indigo-500" : ""}`}
-              >
-                <span className="text-xs font-medium">{d.slice(8)}</span>
-                {count > 0 && <p className="text-[10px] text-indigo-500 mt-1">{count} item(s)</p>}
-              </div>
-            );
-          })}
+        <div className="overflow-x-auto -mx-1 px-1">
+          <div className="grid grid-cols-7 gap-1.5 sm:gap-2 min-w-[520px]">
+            {monthDays.map((d) => {
+              const count =
+                events.filter((e) => e.start_at.slice(0, 10) === d).length +
+                studySessions.filter((s) => s.date === d).length;
+              return (
+                <div
+                  key={d}
+                  onClick={() => {
+                    setSelectedDate(d);
+                    setMode("daily");
+                  }}
+                  className={`card-surface p-2 sm:p-2.5 cursor-pointer min-h-[60px] sm:min-h-[68px] ${d === selectedDate ? "border-indigo-500" : ""}`}
+                >
+                  <span className="text-xs font-medium">{d.slice(8)}</span>
+                  {count > 0 && <p className="text-[10px] text-indigo-500 mt-1">{count} item(s)</p>}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

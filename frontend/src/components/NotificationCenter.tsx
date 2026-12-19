@@ -139,8 +139,11 @@ export function NotificationCenter({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs">
-      <div className="w-full max-w-md h-full drawer-surface border-l p-5 flex flex-col shadow-2xl">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs" onClick={onClose}>
+      <div
+        className="w-full max-w-md h-full drawer-surface border-l p-4 sm:p-5 pt-safe pb-safe flex flex-col shadow-2xl overflow-x-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between pb-3 border-b border-theme">
           <div className="flex items-center gap-2">
             <Bell className="w-5 h-5 text-indigo-400" />

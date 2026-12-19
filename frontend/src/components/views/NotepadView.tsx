@@ -89,6 +89,7 @@ export function NotepadView({ onRefresh, onRequestDelete }: NotepadViewProps) {
   const [selectedFolderId, setSelectedFolderId] = useState<string>("");
   const [search, setSearch] = useState("");
   const [activeNote, setActiveNote] = useState<NotepadNote | null>(null);
+  const [mobileShowEditor, setMobileShowEditor] = useState(false);
 
   const [saveStatus, setSaveStatus] = useState<"Saved" | "Saving..." | "Offline – Waiting to Sync" | "Save Failed – Retry">("Saved");
   const [newFolderName, setNewFolderName] = useState("");
@@ -357,13 +358,14 @@ export function NotepadView({ onRefresh, onRequestDelete }: NotepadViewProps) {
     });
     const created = await res.json();
     setActiveNote(created);
+    setMobileShowEditor(true);
     await loadData();
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[calc(100vh-10rem)]">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[calc(100dvh-11rem)]">
       {/* Left Panel: Folders, Filters & Notes List */}
-      <div className="lg:col-span-4 xl:col-span-3 space-y-3">
+      <div className={`lg:col-span-4 xl:col-span-3 space-y-3 ${mobileShowEditor ? "hidden lg:block" : "block"}`}>
         <div className="card-surface p-3 space-y-2">
           <div className="flex gap-2">
             <button
@@ -547,7 +549,10 @@ export function NotepadView({ onRefresh, onRequestDelete }: NotepadViewProps) {
             notes.map((n) => (
               <div
                 key={n.id}
-                onClick={() => setActiveNote(n)}
+                onClick={() => {
+                  setActiveNote(n);
+                  setMobileShowEditor(true);
+                }}
                 className={`p-2.5 rounded-xl cursor-pointer border transition ${
                   activeNote?.id === n.id ? "border-indigo-500 bg-indigo-500/10" : "surface-sub"
                 }`}
@@ -585,14 +590,22 @@ export function NotepadView({ onRefresh, onRequestDelete }: NotepadViewProps) {
       </div>
 
       {/* Main Writing Panel */}
-      <div className="lg:col-span-8 xl:col-span-9 flex flex-col gap-3">
+      <div className={`lg:col-span-8 xl:col-span-9 flex flex-col gap-3 min-w-0 ${mobileShowEditor ? "flex" : "hidden lg:flex"}`}>
         {!activeNote ? (
           <div className="card-surface p-12 text-center space-y-3">
             <FileEdit className="w-8 h-8 text-indigo-400 mx-auto" />
             <p className="text-sm text-muted">Select a note or click &quot;New Note&quot; to start writing.</p>
           </div>
         ) : (
-          <div className="card-surface p-5 flex-1 flex flex-col gap-3">
+          <div className="card-surface p-3 sm:p-5 flex-1 flex flex-col gap-3 min-w-0">
+            {/* Mobile Back Button */}
+            <button
+              type="button"
+              onClick={() => setMobileShowEditor(false)}
+              className="lg:hidden self-start px-3 py-1.5 rounded-lg btn-secondary text-xs font-medium flex items-center gap-1.5 touch-target"
+            >
+              ← Back to Notes
+            </button>
             {/* Note Heading & Direct Action Buttons */}
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-theme">
               <input
@@ -600,7 +613,7 @@ export function NotepadView({ onRefresh, onRequestDelete }: NotepadViewProps) {
                 value={activeNote.title}
                 onChange={(e) => scheduleAutosave(activeNote, { title: e.target.value })}
                 placeholder="Note title..."
-                className="flex-1 min-w-[200px] px-3 py-2 rounded-xl text-base font-semibold"
+                className="flex-1 min-w-0 w-full sm:w-auto px-3 py-2 rounded-xl text-base font-semibold"
               />
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
@@ -771,7 +784,7 @@ export function NotepadView({ onRefresh, onRequestDelete }: NotepadViewProps) {
 
             {/* Rich Text Formatting Toolbar */}
             {activeNote.editor_mode === "rich" && (
-              <div className="flex flex-wrap items-center gap-1 p-2 rounded-xl surface-sub">
+              <div className="flex flex-nowrap sm:flex-wrap items-center gap-1 p-2 rounded-xl surface-sub overflow-x-auto no-scrollbar">
                 <button type="button" onClick={() => execFormat("bold")} title="Bold" className="p-1.5 rounded btn-secondary border-0"><Bold className="w-3.5 h-3.5" /></button>
                 <button type="button" onClick={() => execFormat("italic")} title="Italic" className="p-1.5 rounded btn-secondary border-0"><Italic className="w-3.5 h-3.5" /></button>
                 <button type="button" onClick={() => execFormat("underline")} title="Underline" className="p-1.5 rounded btn-secondary border-0"><Underline className="w-3.5 h-3.5" /></button>

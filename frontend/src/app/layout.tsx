@@ -10,12 +10,18 @@ export const metadata: Metadata = {
     icon: "/icon.svg",
     apple: "/icon.svg",
   },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "LifeOS",
+  },
 };
 
 export const viewport: Viewport = {
   themeColor: "#6366f1",
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
 const themeInitScript = `

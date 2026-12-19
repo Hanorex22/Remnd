@@ -253,7 +253,7 @@ export function StudyPlannerView({ plans, onRefresh, onRequestDelete }: StudyPla
           )}
 
           {/* Schedule Configuration */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
             <div>
               <label className="block text-[11px] text-muted mb-1">Start Date</label>
               <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full px-2.5 py-2 rounded-lg surface-sub text-xs" />

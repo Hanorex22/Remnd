@@ -121,7 +121,7 @@ export function RemindersView({ reminders, onRefresh, onRequestDelete }: Reminde
             />
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
             <div>
               <label className="block text-[11px] text-muted mb-1">Date</label>
               <input
