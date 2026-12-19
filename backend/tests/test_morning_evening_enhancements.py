@@ -44,6 +44,7 @@ def test_morning_and_evening_notification_repeats_and_stop_gates(client: TestCli
         json={"email": "notif@lifeos.local", "username": "notifuser", "full_name": "Notif User", "password": "Password123!"},
     )
     assert reg.status_code == 201
+    notif_user_id = reg.json()["user"]["id"]
     headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
 
     # Configure morning: 06:00, every 15m, max 4; evening: 21:00, every 15m, max 4, UTC
@@ -66,6 +67,7 @@ def test_morning_and_evening_notification_repeats_and_stop_gates(client: TestCli
             "evening_max_attempts": 4,
             "evening_end_time": "23:00",
             "evening_stop_on_complete": True,
+            "intention_enabled": False,
             "quiet_hours_enabled": False,
         },
         headers=headers,
@@ -76,11 +78,29 @@ def test_morning_and_evening_notification_repeats_and_stop_gates(client: TestCli
     try:
         # 1. Morning 06:00 arrives
         t_0600 = datetime(2026, 12, 10, 6, 0, tzinfo=timezone.utc)
-        assert _check_daily_briefings(now_utc=t_0600, db=db) == 1
+        _check_daily_briefings(now_utc=t_0600, db=db)
+        assert (
+            db.query(NotificationLog)
+            .filter(NotificationLog.user_id == notif_user_id, NotificationLog.channel == "morning_briefing", NotificationLog.title.contains("2026-12-10"))
+            .count()
+            == 1
+        )
         # Duplicate tick at 06:01 must NOT send duplicate
-        assert _check_daily_briefings(now_utc=datetime(2026, 12, 10, 6, 1, tzinfo=timezone.utc), db=db) == 0
+        _check_daily_briefings(now_utc=datetime(2026, 12, 10, 6, 1, tzinfo=timezone.utc), db=db)
+        assert (
+            db.query(NotificationLog)
+            .filter(NotificationLog.user_id == notif_user_id, NotificationLog.channel == "morning_briefing", NotificationLog.title.contains("2026-12-10"))
+            .count()
+            == 1
+        )
         # 2. Morning follow-up at 06:15 arrives if not acknowledged
-        assert _check_daily_briefings(now_utc=datetime(2026, 12, 10, 6, 15, tzinfo=timezone.utc), db=db) == 1
+        _check_daily_briefings(now_utc=datetime(2026, 12, 10, 6, 15, tzinfo=timezone.utc), db=db)
+        assert (
+            db.query(NotificationLog)
+            .filter(NotificationLog.user_id == notif_user_id, NotificationLog.channel == "morning_briefing", NotificationLog.title.contains("2026-12-10"))
+            .count()
+            == 2
+        )
     finally:
         db.close()
 
@@ -90,10 +110,28 @@ def test_morning_and_evening_notification_repeats_and_stop_gates(client: TestCli
 
     db = SessionLocal()
     try:
-        assert _check_daily_briefings(now_utc=datetime(2026, 12, 10, 6, 30, tzinfo=timezone.utc), db=db) == 0
+        _check_daily_briefings(now_utc=datetime(2026, 12, 10, 6, 30, tzinfo=timezone.utc), db=db)
+        assert (
+            db.query(NotificationLog)
+            .filter(NotificationLog.user_id == notif_user_id, NotificationLog.channel == "morning_briefing", NotificationLog.title.contains("2026-12-10"))
+            .count()
+            == 2
+        )
         # 4 & 5. Evening 21:00 and 21:15 follow-up arrive when review is incomplete
-        assert _check_daily_briefings(now_utc=datetime(2026, 12, 10, 21, 0, tzinfo=timezone.utc), db=db) == 1
-        assert _check_daily_briefings(now_utc=datetime(2026, 12, 10, 21, 15, tzinfo=timezone.utc), db=db) == 1
+        _check_daily_briefings(now_utc=datetime(2026, 12, 10, 21, 0, tzinfo=timezone.utc), db=db)
+        assert (
+            db.query(NotificationLog)
+            .filter(NotificationLog.user_id == notif_user_id, NotificationLog.channel == "evening_review", NotificationLog.title.contains("2026-12-10"))
+            .count()
+            == 1
+        )
+        _check_daily_briefings(now_utc=datetime(2026, 12, 10, 21, 15, tzinfo=timezone.utc), db=db)
+        assert (
+            db.query(NotificationLog)
+            .filter(NotificationLog.user_id == notif_user_id, NotificationLog.channel == "evening_review", NotificationLog.title.contains("2026-12-10"))
+            .count()
+            == 2
+        )
     finally:
         db.close()
 
@@ -107,7 +145,13 @@ def test_morning_and_evening_notification_repeats_and_stop_gates(client: TestCli
 
     db = SessionLocal()
     try:
-        assert _check_daily_briefings(now_utc=datetime(2026, 12, 10, 21, 30, tzinfo=timezone.utc), db=db) == 0
+        _check_daily_briefings(now_utc=datetime(2026, 12, 10, 21, 30, tzinfo=timezone.utc), db=db)
+        assert (
+            db.query(NotificationLog)
+            .filter(NotificationLog.user_id == notif_user_id, NotificationLog.channel == "evening_review", NotificationLog.title.contains("2026-12-10"))
+            .count()
+            == 2
+        )
     finally:
         db.close()
 

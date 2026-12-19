@@ -417,18 +417,46 @@ def delete_note(note_id: str, current_user: User = Depends(get_current_user), db
 
 
 # --- AI Personal Assistant, Natural Language Parser & Smart Scheduler ---
-@router.get("/assistant/history")
-def get_chat_history(session_id: str = "default", current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    msgs = (
+@router.get("/assistant/sessions")
+def list_assistant_sessions(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = (
         db.query(AIConversation)
-        .filter(AIConversation.user_id == current_user.id, AIConversation.session_id == session_id)
-        .order_by(AIConversation.created_at.asc())
-        .limit(100)
+        .filter(AIConversation.user_id == current_user.id)
+        .order_by(AIConversation.created_at.desc())
+        .limit(300)
         .all()
     )
+    sessions: dict[str, dict] = {}
+    for r in rows:
+        if r.session_id not in sessions:
+            sessions[r.session_id] = {
+                "session_id": r.session_id,
+                "preview": r.content[:80],
+                "updated_at": r.created_at,
+                "message_count": 0,
+            }
+        sessions[r.session_id]["message_count"] += 1
+    return list(sessions.values())
+
+
+@router.get("/assistant/history")
+def get_chat_history(
+    session_id: str = "default",
+    search: Optional[str] = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    q = db.query(AIConversation).filter(AIConversation.user_id == current_user.id)
+    if search and search.strip():
+        pat = f"%{search.strip()}%"
+        q = q.filter(AIConversation.content.ilike(pat))
+    else:
+        q = q.filter(AIConversation.session_id == session_id)
+    msgs = q.order_by(AIConversation.created_at.asc()).limit(100).all()
     return [
         {
             "id": m.id,
+            "session_id": m.session_id,
             "role": m.role,
             "content": m.content,
             "actions_taken": m.actions_taken,
@@ -437,6 +465,52 @@ def get_chat_history(session_id: str = "default", current_user: User = Depends(g
         }
         for m in msgs
     ]
+
+
+@router.post("/assistant/regenerate")
+async def regenerate_last_response(
+    session_id: str = "default",
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    msgs = (
+        db.query(AIConversation)
+        .filter(AIConversation.user_id == current_user.id, AIConversation.session_id == session_id)
+        .order_by(AIConversation.created_at.desc())
+        .limit(4)
+        .all()
+    )
+    last_user = next((m for m in msgs if m.role == "user"), None)
+    if not last_user:
+        raise HTTPException(status_code=404, detail="No previous user message found to regenerate")
+    if msgs and msgs[0].role == "assistant":
+        db.delete(msgs[0])
+        db.commit()
+    uset = db.query(UserSettings).filter(UserSettings.user_id == current_user.id).first()
+    return await handle_assistant_message(db, current_user, uset, session_id, last_user.content, None)
+
+
+@router.get("/assistant/actions")
+def list_assistant_actions(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = (
+        db.query(AIConversation)
+        .filter(AIConversation.user_id == current_user.id, AIConversation.role == "assistant")
+        .order_by(AIConversation.created_at.desc())
+        .limit(100)
+        .all()
+    )
+    out = []
+    for r in rows:
+        for act in r.actions_taken or []:
+            out.append(
+                {
+                    "id": r.id,
+                    "session_id": r.session_id,
+                    "action": act,
+                    "created_at": r.created_at,
+                }
+            )
+    return out
 
 
 @router.post("/assistant/chat")

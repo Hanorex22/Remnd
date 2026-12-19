@@ -88,6 +88,11 @@ class ReminderActionRequest(BaseModel):
     snooze_minutes: Optional[int] = Field(default=None, ge=1, le=240)
 
 
+class NotificationLogActionRequest(BaseModel):
+    action: str  # open | dismiss | acknowledge | done | complete | snooze
+    snooze_minutes: Optional[int] = Field(default=None, ge=1, le=1440)
+
+
 class NotificationLogOut(BaseModel):
     id: str
     reminder_id: Optional[str]
@@ -99,6 +104,8 @@ class NotificationLogOut(BaseModel):
     status: str
     action_taken: Optional[str]
     is_read: bool
+    dismissed_at: Optional[datetime] = None
+    acknowledged_at: Optional[datetime] = None
     error_message: Optional[str]
     delivered_at: Optional[datetime]
     created_at: datetime

@@ -39,6 +39,13 @@ CREATE TABLE IF NOT EXISTS user_settings (
     evening_max_attempts INTEGER NOT NULL DEFAULT 4,
     evening_end_time VARCHAR(10) NOT NULL DEFAULT '23:00',
     evening_stop_on_complete BOOLEAN NOT NULL DEFAULT TRUE,
+    intention_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    intention_time VARCHAR(10) NOT NULL DEFAULT '06:15',
+    intention_repeat_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    intention_repeat_interval_minutes INTEGER NOT NULL DEFAULT 15,
+    intention_max_attempts INTEGER NOT NULL DEFAULT 3,
+    intention_end_time VARCHAR(10) NOT NULL DEFAULT '08:30',
+    intention_answered_date VARCHAR(16),
     default_reminder_interval_minutes INTEGER NOT NULL DEFAULT 30,
     timezone VARCHAR(64) NOT NULL DEFAULT 'Asia/Kolkata',
     working_hours_start VARCHAR(10) NOT NULL DEFAULT '09:00',
@@ -51,11 +58,17 @@ CREATE TABLE IF NOT EXISTS user_settings (
     notification_sound VARCHAR(64) NOT NULL DEFAULT 'chime',
     notifications_enabled BOOLEAN NOT NULL DEFAULT TRUE,
     default_snooze_minutes INTEGER NOT NULL DEFAULT 10,
+    notification_dismissed_retention_days INTEGER NOT NULL DEFAULT 7,
+    notification_read_retention_days INTEGER NOT NULL DEFAULT 30,
+    notification_auto_cleanup_enabled BOOLEAN NOT NULL DEFAULT TRUE,
     theme VARCHAR(32) NOT NULL DEFAULT 'dark',
     accent_color VARCHAR(32) NOT NULL DEFAULT 'indigo',
     language VARCHAR(16) NOT NULL DEFAULT 'en',
     high_energy_period VARCHAR(32) NOT NULL DEFAULT 'morning',
     daily_motivation_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    ai_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    ai_personalization_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    ai_require_confirmation BOOLEAN NOT NULL DEFAULT TRUE,
     ai_provider VARCHAR(32) NOT NULL DEFAULT 'local_heuristic',
     ai_model VARCHAR(64) NOT NULL DEFAULT 'gpt-4o-mini',
     ai_custom_base_url VARCHAR(255),
@@ -249,15 +262,34 @@ CREATE TABLE IF NOT EXISTS subtasks (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS note_folders (
+    id VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    user_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    parent_id VARCHAR(36) REFERENCES note_folders(id) ON DELETE SET NULL,
+    name VARCHAR(120) NOT NULL,
+    color VARCHAR(24) NOT NULL DEFAULT '#6366f1',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS notes (
     id VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
     user_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     category_id VARCHAR(36) REFERENCES task_categories(id) ON DELETE SET NULL,
+    folder_id VARCHAR(36) REFERENCES note_folders(id) ON DELETE SET NULL,
     study_topic_id VARCHAR(36) REFERENCES study_topics(id) ON DELETE SET NULL,
     title VARCHAR(250) NOT NULL,
     content TEXT NOT NULL DEFAULT '',
+    content_html TEXT NOT NULL DEFAULT '',
+    editor_mode VARCHAR(16) NOT NULL DEFAULT 'rich',
     tags JSONB NOT NULL DEFAULT '[]'::jsonb,
     is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
+    is_favorite BOOLEAN NOT NULL DEFAULT FALSE,
+    is_archived BOOLEAN NOT NULL DEFAULT FALSE,
+    is_quick_draft BOOLEAN NOT NULL DEFAULT FALSE,
+    word_count INTEGER NOT NULL DEFAULT 0,
+    char_count INTEGER NOT NULL DEFAULT 0,
+    version_history JSONB NOT NULL DEFAULT '[]'::jsonb,
     deleted_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -352,6 +384,7 @@ CREATE TABLE IF NOT EXISTS reminders (
     task_id VARCHAR(36) REFERENCES tasks(id) ON DELETE SET NULL,
     study_topic_id VARCHAR(36) REFERENCES study_topics(id) ON DELETE SET NULL,
     habit_id VARCHAR(36) REFERENCES habits(id) ON DELETE SET NULL,
+    note_id VARCHAR(36) REFERENCES notes(id) ON DELETE SET NULL,
     title VARCHAR(250) NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     reminder_date VARCHAR(16) NOT NULL,
@@ -406,6 +439,9 @@ CREATE TABLE IF NOT EXISTS notification_logs (
     status VARCHAR(24) NOT NULL DEFAULT 'delivered',
     action_taken VARCHAR(32),
     is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    dedup_key VARCHAR(160),
+    dismissed_at TIMESTAMPTZ,
+    acknowledged_at TIMESTAMPTZ,
     error_message TEXT,
     delivered_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -493,11 +529,51 @@ CREATE TABLE IF NOT EXISTS ai_conversations (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS study_resources (
+    id VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    user_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    study_plan_id VARCHAR(36) NOT NULL REFERENCES study_plans(id) ON DELETE CASCADE,
+    study_topic_id VARCHAR(36) NOT NULL REFERENCES study_topics(id) ON DELETE CASCADE,
+    scheduled_date VARCHAR(16),
+    title VARCHAR(250) NOT NULL,
+    url VARCHAR(500) NOT NULL,
+    platform_name VARCHAR(120) NOT NULL,
+    resource_type VARCHAR(32) NOT NULL DEFAULT 'documentation',
+    pricing_tier VARCHAR(64) NOT NULL DEFAULT 'Completely Free',
+    is_verified BOOLEAN NOT NULL DEFAULT TRUE,
+    verification_note VARCHAR(250) NOT NULL DEFAULT 'Verified reference platform',
+    estimated_minutes INTEGER NOT NULL DEFAULT 30,
+    learning_objective TEXT NOT NULL DEFAULT '',
+    recommended_practice TEXT NOT NULL DEFAULT '',
+    suggested_assignment TEXT NOT NULL DEFAULT '',
+    expected_outcome TEXT NOT NULL DEFAULT '',
+    suggested_tasks JSONB NOT NULL DEFAULT '[]'::jsonb,
+    is_completed BOOLEAN NOT NULL DEFAULT FALSE,
+    is_saved BOOLEAN NOT NULL DEFAULT FALSE,
+    user_feedback VARCHAR(64) NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS daily_intentions (
+    id VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    user_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    intention_date VARCHAR(16) NOT NULL,
+    raw_text TEXT NOT NULL DEFAULT '',
+    status VARCHAR(24) NOT NULL DEFAULT 'saved',
+    goals JSONB NOT NULL DEFAULT '[]'::jsonb,
+    completion_percentage INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Performance Indexes
 CREATE INDEX IF NOT EXISTS idx_tasks_user_status ON tasks(user_id, status) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks(user_id, due_date);
 CREATE INDEX IF NOT EXISTS idx_reminders_trigger ON reminders(is_active, is_completed, next_trigger_at) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_work_history_user_date ON work_history(user_id, actual_completion_date DESC);
 CREATE INDEX IF NOT EXISTS idx_study_topics_plan_date ON study_topics(study_plan_id, scheduled_date);
+CREATE INDEX IF NOT EXISTS idx_study_resources_topic ON study_resources(study_plan_id, study_topic_id, scheduled_date);
+CREATE INDEX IF NOT EXISTS idx_daily_intentions_user_date ON daily_intentions(user_id, intention_date);
 CREATE INDEX IF NOT EXISTS idx_calendar_events_range ON calendar_events(user_id, start_at, end_at) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_notification_logs_user_unread ON notification_logs(user_id, is_read, created_at DESC);

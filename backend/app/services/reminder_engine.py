@@ -265,15 +265,61 @@ def dispatch_notification(
     reminder: Optional[Reminder] = None,
     task_id: Optional[str] = None,
     extra_payload: Optional[dict] = None,
+    dedup_key: Optional[str] = None,
 ) -> NotificationLog:
-    """Create a notification log and attempt Web Push / FCM delivery if subscribed."""
+    """Create a lightweight notification log idempotently and attempt Web Push / FCM delivery."""
+    if dedup_key:
+        existing_log = (
+            db.query(NotificationLog)
+            .filter(NotificationLog.user_id == user_id, NotificationLog.dedup_key == dedup_key)
+            .first()
+        )
+        if existing_log:
+            return existing_log
+
     now = datetime.now(timezone.utc)
+    # Determine contextual notification_type and route from reminder/channel
+    notif_type = channel
+    route = "tasks"
+    if reminder:
+        if reminder.study_topic_id:
+            notif_type = "study_reminder"
+            route = "study"
+        elif reminder.note_id:
+            notif_type = "note_reminder"
+            route = "notepad"
+        elif reminder.habit_id:
+            notif_type = "habit_reminder"
+            route = "habits"
+        elif reminder.task_id:
+            notif_type = "task_reminder"
+            route = "tasks"
+        else:
+            notif_type = "reminder"
+            route = "reminders"
+    elif channel == "morning_briefing":
+        route = "my-day"
+    elif channel == "evening_review":
+        route = "my-day"
+    elif channel == "daily_intention":
+        route = "my-day"
+
+    default_actions = (
+        ["open", "dismiss"]
+        if channel in {"morning_briefing", "evening_review", "daily_intention"}
+        else ["complete", "snooze", "open", "dismiss"]
+    )
     payload = {
+        "notification_type": notif_type,
+        "route": route,
         "reminder_id": reminder.id if reminder else None,
         "task_id": task_id or (reminder.task_id if reminder else None),
+        "study_topic_id": reminder.study_topic_id if reminder else None,
+        "note_id": reminder.note_id if reminder else None,
+        "habit_id": reminder.habit_id if reminder else None,
         "sound": reminder.notification_sound if reminder else "chime",
         "priority": reminder.priority if reminder else "medium",
-        "actions": ["complete", "snooze", "remind_again", "open", "dismiss"],
+        "actions": default_actions,
         **(extra_payload or {}),
     }
 
@@ -282,11 +328,12 @@ def dispatch_notification(
         reminder_id=reminder.id if reminder else None,
         task_id=payload["task_id"],
         channel=channel,
-        title=title,
-        body=body,
+        title=title[:250],
+        body=body[:500],
         payload=payload,
         status="delivered",
         is_read=False,
+        dedup_key=dedup_key,
         delivered_at=now,
     )
     db.add(in_app_log)
@@ -383,6 +430,7 @@ def process_due_reminders(db: Session, now_utc: Optional[datetime] = None) -> in
             body=reminder.description or f"Scheduled reminder ({reminder.exact_time})",
             channel="in_app",
             reminder=reminder,
+            dedup_key=f"{reminder.user_id}:sched:{sched.idempotency_key}",
         )
         sched.status = "sent"
         sched.fired_at = now
@@ -403,3 +451,50 @@ def process_due_reminders(db: Session, now_utc: Optional[datetime] = None) -> in
 
     db.commit()
     return fired
+
+
+def cleanup_old_notifications(
+    db: Session,
+    user_id: Optional[str] = None,
+    now_utc: Optional[datetime] = None,
+) -> int:
+    """
+    Delete expired dismissed/read NotificationLog rows per user retention settings.
+    NEVER deletes tasks, reminders, notes, study plans, or work history.
+    """
+    now = now_utc or datetime.now(timezone.utc)
+    q = db.query(UserSettings)
+    if user_id:
+        q = q.filter(UserSettings.user_id == user_id)
+    settings_rows = q.all()
+
+    deleted_total = 0
+    for uset in settings_rows:
+        if user_id is None and not uset.notification_auto_cleanup_enabled:
+            continue
+        dismissed_cutoff = now - timedelta(days=max(1, uset.notification_dismissed_retention_days or 7))
+        read_cutoff = now - timedelta(days=max(1, uset.notification_read_retention_days or 30))
+
+        d1 = (
+            db.query(NotificationLog)
+            .filter(
+                NotificationLog.user_id == uset.user_id,
+                NotificationLog.status == "dismissed",
+                NotificationLog.created_at < dismissed_cutoff,
+            )
+            .delete(synchronize_session=False)
+        )
+        d2 = (
+            db.query(NotificationLog)
+            .filter(
+                NotificationLog.user_id == uset.user_id,
+                NotificationLog.is_read == True,  # noqa: E712
+                NotificationLog.status != "dismissed",
+                NotificationLog.created_at < read_cutoff,
+            )
+            .delete(synchronize_session=False)
+        )
+        deleted_total += (d1 or 0) + (d2 or 0)
+
+    db.commit()
+    return deleted_total

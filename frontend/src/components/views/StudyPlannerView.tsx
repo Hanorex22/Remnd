@@ -27,8 +27,48 @@ const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export function StudyPlannerView({ plans, onRefresh, onRequestDelete }: StudyPlannerViewProps) {
   const [selectedPlanId, setSelectedPlanId] = useState<string>(plans[0]?.id || "");
-  const [viewTab, setViewTab] = useState<"weekly" | "daily" | "subjects" | "source">("weekly");
+  const [viewTab, setViewTab] = useState<"weekly" | "daily" | "subjects" | "resources" | "source">("weekly");
   const [selectedTopics, setSelectedTopics] = useState<Record<string, boolean>>({});
+  const [todayResources, setTodayResources] = useState<{
+    date: string;
+    topics: Array<{
+      topic_id: string;
+      topic_title: string;
+      scheduled_date: string;
+      resources: Array<{
+        id: string;
+        title: string;
+        url: string;
+        platform_name: string;
+        resource_type: string;
+        pricing_tier: string;
+        is_verified: boolean;
+        verification_note: string;
+        estimated_minutes: number;
+        learning_objective: string;
+        recommended_practice: string;
+        suggested_assignment: string;
+        expected_outcome: string;
+        suggested_tasks: Array<{ title: string; estimated_minutes: number; priority: string }>;
+        is_completed: boolean;
+        is_saved: boolean;
+      }>;
+    }>;
+  } | null>(null);
+  const [resourceMsg, setResourceMsg] = useState("");
+  const [selectedResourceTasks, setSelectedResourceTasks] = useState<Record<string, boolean>>({});
+
+  const loadResources = async (planId: string) => {
+    if (!planId) return;
+    const res = await apiFetch<NonNullable<typeof todayResources>>(`/study/resources/today?plan_id=${planId}`);
+    setTodayResources(res);
+  };
+
+  React.useEffect(() => {
+    if (plans[0]?.id) {
+      loadResources(selectedPlanId || plans[0].id).catch(() => undefined);
+    }
+  }, [selectedPlanId, plans.length]);
 
   // Creation form
   const [title, setTitle] = useState("");
@@ -396,19 +436,183 @@ export function StudyPlannerView({ plans, onRefresh, onRequestDelete }: StudyPla
           </div>
 
           {/* View Tabs */}
-          <div className="flex gap-2">
-            {(["weekly", "daily", "subjects", "source"] as const).map((tab) => (
+          <div className="flex flex-wrap gap-2">
+            {(["weekly", "daily", "subjects", "resources", "source"] as const).map((tab) => (
               <button
                 key={tab}
-                onClick={() => setViewTab(tab)}
+                onClick={() => {
+                  setViewTab(tab);
+                  if (tab === "resources" && activePlan) loadResources(activePlan.id);
+                }}
                 className={`px-3 py-1.5 rounded-lg text-xs capitalize ${
                   viewTab === tab ? "bg-indigo-600 text-white" : "btn-secondary text-muted"
                 }`}
               >
-                {tab === "source" ? "Original Document" : `${tab} View`}
+                {tab === "source" ? "Original Document" : tab === "resources" ? "Today's Learning Resources" : `${tab} View`}
               </button>
             ))}
           </div>
+
+          {viewTab === "resources" && (
+            <div className="space-y-4">
+              <div className="card-surface p-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="font-semibold text-sm">Today&apos;s Learning Resources &amp; Practice</h4>
+                  <p className="text-xs text-muted">Topic-specific verified platforms, free/paid labels, and approval-gated practice tasks</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {resourceMsg && <span className="text-xs text-emerald-500">{resourceMsg}</span>}
+                  <button
+                    onClick={async () => {
+                      await apiFetch(`/study/plans/${activePlan.id}/research-resources?verify_live=true`, { method: "POST" });
+                      await loadResources(activePlan.id);
+                      setResourceMsg("Resources refreshed & URLs checked.");
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs"
+                  >
+                    Research &amp; Verify Links
+                  </button>
+                </div>
+              </div>
+
+              {!todayResources || todayResources.topics.length === 0 ? (
+                <div className="card-surface p-8 text-center text-xs text-muted">
+                  Click &quot;Research &amp; Verify Links&quot; to generate topic-specific resources for this study plan.
+                </div>
+              ) : (
+                todayResources.topics.map((tp) => (
+                  <div key={tp.topic_id} className="card-surface p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h5 className="font-semibold text-sm text-indigo-500">{tp.topic_title}</h5>
+                      <span className="text-xs text-muted">{tp.scheduled_date}</span>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {tp.resources.map((res) => (
+                        <div key={res.id} className="p-3.5 rounded-xl surface-sub space-y-2 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-semibold">{res.title}</p>
+                              <p className="text-[11px] text-muted">{res.platform_name} • {res.resource_type} • {res.estimated_minutes}m</p>
+                            </div>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] shrink-0 ${
+                              res.pricing_tier.includes("Free") ? "bg-emerald-500/15 text-emerald-500" : "bg-amber-500/15 text-amber-500"
+                            }`}>
+                              {res.pricing_tier}
+                            </span>
+                          </div>
+                          <p className="text-muted">{res.learning_objective}</p>
+                          <p><strong>Practice:</strong> {res.recommended_practice}</p>
+                          <p><strong>Assignment:</strong> {res.suggested_assignment}</p>
+                          <p className="text-[11px] text-muted">{res.verification_note}</p>
+
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            <a href={res.url} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px]">
+                              Open Resource
+                            </a>
+                            <button
+                              onClick={async () => {
+                                await apiFetch(`/study/resources/${res.id}`, {
+                                  method: "PATCH",
+                                  body: JSON.stringify({ is_completed: !res.is_completed }),
+                                });
+                                await loadResources(activePlan.id);
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] ${res.is_completed ? "bg-emerald-600 text-white" : "btn-secondary"}`}
+                            >
+                              {res.is_completed ? "Completed" : "Mark Completed"}
+                            </button>
+                            <button
+                              onClick={async () => {
+                                await apiFetch(`/study/resources/${res.id}/save-to-notes`, { method: "POST" });
+                                setResourceMsg("Saved to Notepad!");
+                                await loadResources(activePlan.id);
+                              }}
+                              className="px-2.5 py-1 rounded-lg btn-secondary text-[11px]"
+                            >
+                              Save to Notes
+                            </button>
+                            <button
+                              onClick={async () => {
+                                await apiFetch(`/study/resources/${res.id}/replace?verify_live=true`, { method: "POST" });
+                                setResourceMsg("Replaced with an alternative verified recommendation.");
+                                await loadResources(activePlan.id);
+                              }}
+                              className="px-2.5 py-1 rounded-lg btn-secondary text-[11px]"
+                            >
+                              Replace Recommendation
+                            </button>
+                            <button
+                              onClick={async () => {
+                                const newUrl = prompt("Enter replacement URL:", res.url);
+                                if (!newUrl) return;
+                                await apiFetch(`/study/resources/${res.id}`, {
+                                  method: "PATCH",
+                                  body: JSON.stringify({ url: newUrl }),
+                                });
+                                await loadResources(activePlan.id);
+                              }}
+                              className="px-2.5 py-1 rounded-lg btn-secondary text-[11px]"
+                            >
+                              Edit URL
+                            </button>
+                          </div>
+
+                          {res.suggested_tasks && res.suggested_tasks.length > 0 && (
+                            <div className="pt-2 border-t border-theme space-y-1.5">
+                              <p className="font-semibold text-[11px]">Suggested Tasks (Approve to Add):</p>
+                              {res.suggested_tasks.map((st, idx) => {
+                                const key = `${res.id}:${idx}`;
+                                return (
+                                  <label key={key} className="flex items-center gap-2 text-[11px]">
+                                    <input
+                                      type="checkbox"
+                                      checked={!!selectedResourceTasks[key]}
+                                      onChange={(e) => setSelectedResourceTasks({ ...selectedResourceTasks, [key]: e.target.checked })}
+                                    />
+                                    <span>{st.title} ({st.estimated_minutes}m, {st.priority})</span>
+                                  </label>
+                                );
+                              })}
+                              <div className="flex flex-wrap gap-1.5">
+                                <button
+                                  onClick={async () => {
+                                    const approved = res.suggested_tasks.filter((_, idx) => selectedResourceTasks[`${res.id}:${idx}`]);
+                                    if (approved.length === 0) return;
+                                    const r = await apiFetch<{ created_count: number }>(`/study/resources/${res.id}/approve-tasks`, {
+                                      method: "POST",
+                                      body: JSON.stringify({ tasks: approved }),
+                                    });
+                                    setResourceMsg(`Added ${r.created_count} approved task(s) to To-Do List.`);
+                                    onRefresh();
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px]"
+                                >
+                                  Add Selected to Tasks
+                                </button>
+                                <button
+                                  onClick={async () => {
+                                    const r = await apiFetch<{ created_count: number }>(`/study/resources/${res.id}/approve-tasks`, {
+                                      method: "POST",
+                                      body: JSON.stringify({ tasks: res.suggested_tasks }),
+                                    });
+                                    setResourceMsg(`Added ${r.created_count} suggested task(s) to To-Do List.`);
+                                    onRefresh();
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg btn-secondary text-[11px]"
+                                >
+                                  Add All Suggested
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
 
           {viewTab === "weekly" && (
             <div className="space-y-4">

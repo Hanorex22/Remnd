@@ -10,12 +10,14 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models.life import AIConversation, CalendarEvent
+from app.models.life import AIConversation, CalendarEvent, DailyIntention
 from app.models.reminders import Reminder
-from app.models.study import StudyPlan, StudySubject, StudyTopic
+from app.models.study import StudyPlan, StudyResource, StudySubject, StudyTopic
 from app.models.tasks import Note, Task, WorkHistory
 from app.models.user import User, UserSettings
 from app.services.reminder_engine import compute_initial_trigger, sync_reminder_schedule
+from app.services.resource_engine import recommend_resources_for_topic
+from app.services.study_engine import process_and_generate_study_plan
 
 settings = get_settings()
 
@@ -264,11 +266,83 @@ async def handle_assistant_message(
     pending_conf: Optional[Dict[str, Any]] = None
     reply = ""
 
-    # 1. Handle explicit confirmation of a previous destructive/bulk action
+    # 0. Respect AI Assistant enable toggle
+    if user_settings and not user_settings.ai_enabled:
+        reply = "AI Personal Assistant is currently disabled in Settings. Re-enable it in Settings > AI Personal Assistant."
+        db.add(AIConversation(user_id=user.id, session_id=session_id, role="assistant", content=reply, actions_taken=[]))
+        db.commit()
+        return {"reply": reply, "actions_taken": [], "pending_confirmation": None}
+
+    # 1. Handle explicit confirmation of a previous action
     if confirm_action_id and confirm_action_id in _PENDING_CONFIRMATIONS:
         action_spec = _PENDING_CONFIRMATIONS.pop(confirm_action_id)
         if action_spec["user_id"] != user.id:
             reply = "Confirmation rejected: action belongs to another session."
+        elif action_spec["kind"] == "create_reminder":
+            p = action_spec["parsed"]
+            rem = Reminder(
+                user_id=user.id,
+                title=p["title"],
+                description=f"Created by AI Assistant: {action_spec['raw']}",
+                reminder_date=p["date"],
+                exact_time=p["time"],
+                repeat_interval_type=p["repeat_interval_type"],
+                repeat_interval_value=p["repeat_interval_value"],
+                priority=p["priority"],
+                timezone=tz_name,
+                is_active=True,
+            )
+            rem.next_trigger_at = compute_initial_trigger(rem)
+            db.add(rem)
+            db.flush()
+            sync_reminder_schedule(db, rem)
+            actions_taken.append({"type": "create_reminder", "reminder_id": rem.id, "title": rem.title, "approved": True})
+            reply = f"Created reminder \"{rem.title}\" for {rem.reminder_date} at {rem.exact_time}."
+        elif action_spec["kind"] == "create_task":
+            p = action_spec["parsed"]
+            existing = (
+                db.query(Task)
+                .filter(Task.user_id == user.id, Task.deleted_at.is_(None), Task.title.ilike(p["title"]))
+                .first()
+            )
+            if existing:
+                reply = f"Skipped creating duplicate task \"{p['title']}\" — an active task with that title already exists."
+            else:
+                due_dt = datetime.strptime(p["date"], "%Y-%m-%d").replace(hour=17, tzinfo=tz).astimezone(timezone.utc)
+                tk = Task(
+                    user_id=user.id,
+                    title=p["title"],
+                    priority=p["priority"],
+                    estimated_minutes=45,
+                    due_date=due_dt,
+                )
+                db.add(tk)
+                db.flush()
+                actions_taken.append({"type": "create_task", "task_id": tk.id, "title": tk.title, "approved": True})
+                reply = f"Created task \"{tk.title}\" (Priority: {tk.priority}, Due: {p['date']})."
+        elif action_spec["kind"] == "create_study_plan":
+            topic_name = action_spec["topic_name"]
+            today_str = datetime.now(tz).strftime("%Y-%m-%d")
+            raw_syllabus = (
+                f"{topic_name}:\n"
+                f"- {topic_name} Fundamentals & Setup\n"
+                f"- Core Concepts & Syntax\n"
+                f"- Practical Exercises & Mini Project\n"
+                f"- Review & Assessment\n"
+            )
+            plan = StudyPlan(
+                user_id=user.id,
+                title=f"{topic_name} Study Plan",
+                raw_content=raw_syllabus,
+                line_count=len(raw_syllabus.splitlines()),
+                start_date=today_str,
+                available_hours_per_day=2.0,
+            )
+            db.add(plan)
+            db.flush()
+            await process_and_generate_study_plan(db, plan, user_settings)
+            actions_taken.append({"type": "create_study_plan", "study_plan_id": plan.id, "title": plan.title, "approved": True})
+            reply = f"Created study plan \"{plan.title}\" starting {today_str} in Study Planner."
         elif action_spec["kind"] == "bulk_reschedule":
             tomorrow = datetime.now(tz) + timedelta(days=1)
             updated = 0
@@ -278,7 +352,7 @@ async def handle_assistant_message(
                     t.due_date = tomorrow.replace(hour=10, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
                     t.status = "postponed"
                     updated += 1
-            actions_taken.append({"type": "bulk_reschedule", "count": updated})
+            actions_taken.append({"type": "bulk_reschedule", "count": updated, "approved": True})
             reply = f"Rescheduled {updated} incomplete task(s) to tomorrow at 10:00 AM."
         elif action_spec["kind"] == "bulk_delete":
             now = datetime.now(timezone.utc)
@@ -288,7 +362,7 @@ async def handle_assistant_message(
                 if t:
                     t.deleted_at = now
                     deleted += 1
-            actions_taken.append({"type": "bulk_delete", "count": deleted})
+            actions_taken.append({"type": "bulk_delete", "count": deleted, "approved": True})
             reply = f"Moved {deleted} task(s) to trash (you can restore them anytime)."
         db.add(AIConversation(user_id=user.id, session_id=session_id, role="assistant", content=reply, actions_taken=actions_taken))
         db.commit()
@@ -316,7 +390,7 @@ async def handle_assistant_message(
             }
             reply = f"This will move {len(tasks)} tasks to trash. Please confirm before I proceed."
 
-    elif "reschedule" in low and any(w in low for w in ["incomplete", "pending", "unfinished", "all"]):
+    elif ("reschedule" in low or "move" in low) and any(w in low for w in ["incomplete", "pending", "unfinished", "all", "tomorrow"]):
         incomplete = (
             db.query(Task)
             .filter(Task.user_id == user.id, Task.deleted_at.is_(None), Task.status.in_(["not_started", "in_progress"]))
@@ -339,32 +413,95 @@ async def handle_assistant_message(
             }
             reply = f"Found {len(incomplete)} incomplete task(s). Confirm if you want me to reschedule all of them to tomorrow."
 
-    # 3. Create reminder / recurring reminder
+    # 3. Create reminder / recurring reminder (confirmation-gated when enabled)
     elif any(w in low for w in ["remind me", "add a reminder", "set reminder", "set a reminder"]):
         parsed = parse_natural_language_task(message, tz_name)
-        rem = Reminder(
-            user_id=user.id,
-            title=parsed["title"],
-            description=f"Created by AI Assistant: {message}",
-            reminder_date=parsed["date"],
-            exact_time=parsed["time"],
-            repeat_interval_type=parsed["repeat_interval_type"],
-            repeat_interval_value=parsed["repeat_interval_value"],
-            priority=parsed["priority"],
-            timezone=tz_name,
-            is_active=True,
+        require_conf = user_settings.ai_require_confirmation if user_settings else True
+        if require_conf:
+            aid = str(uuid.uuid4())
+            _PENDING_CONFIRMATIONS[aid] = {
+                "user_id": user.id,
+                "kind": "create_reminder",
+                "parsed": parsed,
+                "raw": message,
+            }
+            pending_conf = {
+                "action_id": aid,
+                "kind": "create_reminder",
+                "message": f"Create reminder \"{parsed['title']}\" on {parsed['date']} at {parsed['time']}?",
+                "count": 1,
+            }
+            reply = (
+                f"I can create this reminder:\n"
+                f"Task: {parsed['title']}\nDate: {parsed['date']}\nTime: {parsed['time']}\n"
+                f"Please confirm to save it."
+            )
+        else:
+            rem = Reminder(
+                user_id=user.id,
+                title=parsed["title"],
+                description=f"Created by AI Assistant: {message}",
+                reminder_date=parsed["date"],
+                exact_time=parsed["time"],
+                repeat_interval_type=parsed["repeat_interval_type"],
+                repeat_interval_value=parsed["repeat_interval_value"],
+                priority=parsed["priority"],
+                timezone=tz_name,
+                is_active=True,
+            )
+            rem.next_trigger_at = compute_initial_trigger(rem)
+            db.add(rem)
+            db.flush()
+            sync_reminder_schedule(db, rem)
+            actions_taken.append({"type": "create_reminder", "reminder_id": rem.id, "title": rem.title})
+            reply = f"Saved reminder \"{rem.title}\" for {rem.reminder_date} at {rem.exact_time}."
+
+    # 3b. Create task (confirmation-gated + duplicate check)
+    elif any(w in low for w in ["add a task", "add task", "create task", "create a task"]):
+        parsed = parse_natural_language_task(message, tz_name)
+        existing = (
+            db.query(Task)
+            .filter(Task.user_id == user.id, Task.deleted_at.is_(None), Task.title.ilike(parsed["title"]))
+            .first()
         )
-        rem.next_trigger_at = compute_initial_trigger(rem)
-        db.add(rem)
-        db.flush()
-        sync_reminder_schedule(db, rem)
-        actions_taken.append({"type": "create_reminder", "reminder_id": rem.id, "title": rem.title})
-        rep_note = (
-            f" repeating every {rem.repeat_interval_value} {rem.repeat_interval_type}"
-            if rem.repeat_interval_type != "none"
-            else ""
-        )
-        reply = f"Saved reminder \"{rem.title}\" for {rem.reminder_date} at {rem.exact_time}{rep_note}."
+        if existing:
+            reply = f"A task titled \"{existing.title}\" already exists in your active To-Do List."
+        else:
+            require_conf = user_settings.ai_require_confirmation if user_settings else True
+            if require_conf:
+                aid = str(uuid.uuid4())
+                _PENDING_CONFIRMATIONS[aid] = {
+                    "user_id": user.id,
+                    "kind": "create_task",
+                    "parsed": parsed,
+                }
+                pending_conf = {
+                    "action_id": aid,
+                    "kind": "create_task",
+                    "message": f"Create task \"{parsed['title']}\" (Due: {parsed['date']}, Priority: {parsed['priority']})?",
+                    "count": 1,
+                }
+                reply = f"I can create this task:\nTitle: {parsed['title']}\nDue: {parsed['date']}\nPriority: {parsed['priority']}\nPlease confirm."
+            else:
+                due_dt = datetime.strptime(parsed["date"], "%Y-%m-%d").replace(hour=17, tzinfo=tz).astimezone(timezone.utc)
+                tk = Task(user_id=user.id, title=parsed["title"], priority=parsed["priority"], estimated_minutes=45, due_date=due_dt)
+                db.add(tk)
+                db.flush()
+                actions_taken.append({"type": "create_task", "task_id": tk.id, "title": tk.title})
+                reply = f"Created task \"{tk.title}\" for {parsed['date']}."
+
+    # 3c. Create study plan (confirmation-gated)
+    elif "create" in low and "study plan" in low:
+        topic_name = re.sub(r".*study plan\s*(for|about|on)?\s*", "", message, flags=re.IGNORECASE).strip(" .:-") or "General Study"
+        aid = str(uuid.uuid4())
+        _PENDING_CONFIRMATIONS[aid] = {"user_id": user.id, "kind": "create_study_plan", "topic_name": topic_name}
+        pending_conf = {
+            "action_id": aid,
+            "kind": "create_study_plan",
+            "message": f"Create a structured study plan for \"{topic_name}\"?",
+            "count": 1,
+        }
+        reply = f"I can generate a structured study plan for \"{topic_name}\" in Study Planner. Confirm to create it."
 
     # 4. Break project into N tasks
     elif "break" in low and ("task" in low or "project" in low):
@@ -403,8 +540,69 @@ async def handle_assistant_message(
                 plan_lines.append(f"Day {d_idx + 1} ({d_str}): Active recall + practice problems + summary notes")
         reply = "Here is your 7-day revision plan:\n" + "\n".join(plan_lines)
 
+    # 5b. Create daily schedule / organize pending work
+    elif "daily schedule" in low or ("organize" in low and "pending" in low):
+        rec = generate_smart_schedule_recommendations(db, user, user_settings)
+        ordered = rec["recommended_order"][:8]
+        if not ordered:
+            reply = "You have no pending tasks to schedule right now."
+        else:
+            lines = [f"- {it['recommended_window']}: {it['title']} ({it['estimated_minutes']}m, {it['priority']})" for it in ordered]
+            reply = (
+                f"Suggested Daily Schedule ({rec['total_queued_minutes']}m queued):\n"
+                + "\n".join(lines)
+                + ("\n\n" + "\n".join(rec["suggestions"]) if rec["suggestions"] else "")
+            )
+
+    # 5c. Overdue tasks
+    elif "overdue" in low:
+        now_utc = datetime.now(timezone.utc)
+        overdue = (
+            db.query(Task)
+            .filter(
+                Task.user_id == user.id,
+                Task.deleted_at.is_(None),
+                Task.status != "completed",
+                Task.due_date.isnot(None),
+                Task.due_date < now_utc,
+            )
+            .order_by(Task.due_date.asc())
+            .all()
+        )
+        if not overdue:
+            reply = "Great news — you have no overdue tasks."
+        else:
+            lines = "\n".join(f"- [{t.priority.upper()}] {t.title} (due {t.due_date.strftime('%Y-%m-%d')})" for t in overdue[:15])
+            reply = f"You have {len(overdue)} overdue task(s):\n{lines}"
+
+    # 5d. Recommend resources / what should I study today?
+    elif ("recommend" in low and "resource" in low) or ("study" in low and "today" in low):
+        today_str = datetime.now(tz).strftime("%Y-%m-%d")
+        topics = (
+            db.query(StudyTopic)
+            .filter(StudyTopic.user_id == user.id, StudyTopic.deleted_at.is_(None), StudyTopic.scheduled_date == today_str, StudyTopic.is_completed == False)  # noqa: E712
+            .all()
+        )
+        if not topics:
+            topics = (
+                db.query(StudyTopic)
+                .filter(StudyTopic.user_id == user.id, StudyTopic.deleted_at.is_(None), StudyTopic.is_completed == False)  # noqa: E712
+                .order_by(StudyTopic.scheduled_date.asc())
+                .limit(3)
+                .all()
+            )
+        if not topics:
+            reply = "You have no active study topics right now. Create a study plan in Study Planner to get tailored resource recommendations."
+        else:
+            sections = []
+            for tp in topics[:3]:
+                recs = recommend_resources_for_topic(tp, "Study", verify_live=False, limit=3)
+                rec_lines = "\n".join(f"  • {r['platform_name']} ({r['pricing_tier']}): {r['url']}" for r in recs)
+                sections.append(f"Topic: {tp.title} ({tp.scheduled_date or 'Unscheduled'})\n{rec_lines}")
+            reply = "Recommended Learning Resources for your Study Topics:\n\n" + "\n\n".join(sections)
+
     # 6. Query today's pending activities
-    elif "pending" in low or ("today" in low and ("activity" in low or "activities" in low or "task" in low)):
+    elif "pending" in low or ("complete" in low and "today" in low) or ("today" in low and ("activity" in low or "activities" in low or "task" in low)):
         pending = (
             db.query(Task)
             .filter(Task.user_id == user.id, Task.deleted_at.is_(None), Task.status.in_(["not_started", "in_progress"]))
@@ -461,16 +659,23 @@ async def handle_assistant_message(
         pending = db.query(Task).filter(Task.user_id == user.id, Task.deleted_at.is_(None), Task.status != "completed").count()
         reply = f"Weekly Progress (last 7 days): {completed} completed activities recorded in Work History, with {pending} active tasks remaining."
 
-    # 10. Search notes
-    elif "find" in low and "note" in low:
-        keywords = [w for w in re.findall(r"[a-zA-Z0-9]+", low) if w not in {"find", "my", "previous", "study", "notes", "note", "search", "for"}]
-        notes = db.query(Note).filter(Note.user_id == user.id, Note.deleted_at.is_(None)).all()
+    # 10. Search or summarize notes (never modifies original notes)
+    elif ("find" in low or "search" in low or "summarize" in low) and "note" in low:
+        stop_words = {"find", "my", "previous", "study", "notes", "note", "search", "for", "summarize", "about", "the", "on"}
+        keywords = [w for w in re.findall(r"[a-zA-Z0-9]+", low) if w not in stop_words]
+        notes = db.query(Note).filter(Note.user_id == user.id, Note.deleted_at.is_(None)).order_by(Note.updated_at.desc()).all()
         matches = [
             n for n in notes
             if not keywords or any(k in n.title.lower() or k in n.content.lower() for k in keywords)
         ]
         if not matches:
             reply = "No matching notes found."
+        elif "summarize" in low:
+            summaries = []
+            for n in matches[:5]:
+                snippet = " ".join((n.content or "").splitlines()[:3])[:220] or "(Empty note)"
+                summaries.append(f"• {n.title}: {snippet}")
+            reply = f"Summary of {len(matches[:5])} matching note(s) (original notes unchanged):\n" + "\n".join(summaries)
         else:
             lines = "\n".join(f"- {n.title}: {n.content[:120]}" for n in matches[:8])
             reply = f"Found {len(matches)} note(s):\n{lines}"

@@ -97,11 +97,27 @@ class Subtask(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     task: Mapped["Task"] = relationship("Task", back_populates="subtasks")
 
 
+class NoteFolder(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "note_folders"
+
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    parent_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("note_folders.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    color: Mapped[str] = mapped_column(String(24), default="#6366f1", nullable=False)
+
+
 class Note(Base, UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin):
     __tablename__ = "notes"
 
     user_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    folder_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("note_folders.id", ondelete="SET NULL"), nullable=True, index=True
     )
     category_id: Mapped[Optional[str]] = mapped_column(
         String(36), ForeignKey("task_categories.id", ondelete="SET NULL"), nullable=True
@@ -111,8 +127,16 @@ class Note(Base, UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin):
     )
     title: Mapped[str] = mapped_column(String(250), nullable=False)
     content: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    content_html: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    editor_mode: Mapped[str] = mapped_column(String(16), default="rich", nullable=False)
     tags: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     is_pinned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_favorite: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
+    is_quick_draft: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    word_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    char_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    version_history: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
 
 
 class Attachment(Base, UUIDPrimaryKeyMixin, TimestampMixin):

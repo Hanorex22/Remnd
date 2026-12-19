@@ -21,6 +21,7 @@ from app.services.study_engine import (
     process_and_generate_study_plan,
     schedule_topics_into_calendar,
 )
+from app.services.resource_engine import generate_resources_for_study_plan
 
 router = APIRouter(prefix="/study", tags=["Study Planner & AI Engine"])
 settings = get_settings()
@@ -89,6 +90,7 @@ async def create_study_plan(
     db.add(plan)
     db.flush()
     await process_and_generate_study_plan(db, plan, uset)
+    generate_resources_for_study_plan(db, plan, verify_live=False, max_topics=30)
     return plan
 
 
@@ -133,6 +135,7 @@ async def upload_study_plan_file(
     db.add(plan)
     db.flush()
     await process_and_generate_study_plan(db, plan, uset)
+    generate_resources_for_study_plan(db, plan, verify_live=False, max_topics=30)
     return plan
 
 

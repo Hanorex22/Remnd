@@ -11,6 +11,7 @@ import {
   Flame,
   Timer,
   FileText,
+  FileEdit,
   History,
   BarChart3,
   Bot,
@@ -52,6 +53,7 @@ import { CalendarView } from "./views/CalendarView";
 import { HabitsGoalsView } from "./views/HabitsGoalsView";
 import { FocusView } from "./views/FocusView";
 import { NotesView } from "./views/NotesView";
+import { NotepadView } from "./views/NotepadView";
 import { WorkHistoryView } from "./views/WorkHistoryView";
 import { ReportsView } from "./views/ReportsView";
 import { AssistantView } from "./views/AssistantView";
@@ -66,6 +68,7 @@ const NAV_ITEMS = [
   { id: "calendar", label: "Calendar", icon: Calendar },
   { id: "habits", label: "Habits & Goals", icon: Flame },
   { id: "focus", label: "Focus Mode", icon: Timer },
+  { id: "notepad", label: "Notepad", icon: FileEdit },
   { id: "notes", label: "Notes & Saved Work", icon: FileText },
   { id: "history", label: "Work History", icon: History },
   { id: "reports", label: "Reports & Analytics", icon: BarChart3 },
@@ -502,6 +505,9 @@ export function LifeOSApp() {
           {activeView === "calendar" && <CalendarView onRequestDelete={setDeleteTarget} />}
           {activeView === "habits" && <HabitsGoalsView onRequestDelete={setDeleteTarget} />}
           {activeView === "focus" && <FocusView tasks={tasks} studyPlans={studyPlans} onRefresh={loadWorkspaceData} />}
+          {activeView === "notepad" && (
+            <NotepadView onRefresh={loadWorkspaceData} onRequestDelete={setDeleteTarget} />
+          )}
           {activeView === "notes" && <NotesView onRequestDelete={setDeleteTarget} />}
           {activeView === "history" && <WorkHistoryView onRefresh={loadWorkspaceData} />}
           {activeView === "reports" && <ReportsView />}

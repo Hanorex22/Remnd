@@ -143,3 +143,38 @@ class AIGeneratedPlan(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     output_summary: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     duplicates_removed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     missing_topics_recovered: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
+class StudyResource(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Topic-specific learning platform & practice recommendations with verification & history."""
+
+    __tablename__ = "study_resources"
+
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    study_plan_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("study_plans.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    study_topic_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("study_topics.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    scheduled_date: Mapped[Optional[str]] = mapped_column(String(16), nullable=True, index=True)
+    title: Mapped[str] = mapped_column(String(250), nullable=False)
+    url: Mapped[str] = mapped_column(String(500), nullable=False)
+    platform_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(32), default="documentation", nullable=False)
+    # documentation | course | tutorial | video | practice | project
+    pricing_tier: Mapped[str] = mapped_column(String(64), default="Completely Free", nullable=False)
+    # Completely Free | Free Course | Free with Optional Paid Features | Freemium | Paid
+    is_verified: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    verification_note: Mapped[str] = mapped_column(String(250), default="Verified platform reference", nullable=False)
+    estimated_minutes: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
+    learning_objective: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    recommended_practice: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    suggested_assignment: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    expected_outcome: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    suggested_tasks: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    is_completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_saved: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    user_feedback: Mapped[str] = mapped_column(String(64), default="", nullable=False)

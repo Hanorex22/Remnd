@@ -10,11 +10,16 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import SessionLocal
-from app.models.life import DailyReview
+from app.models.life import DailyIntention, DailyReview
 from app.models.reminders import NotificationLog
 from app.models.user import User, UserSettings
 from app.services.briefing_service import generate_evening_review_snapshot, generate_morning_briefing
-from app.services.reminder_engine import dispatch_notification, is_in_quiet_hours, process_due_reminders
+from app.services.reminder_engine import (
+    cleanup_old_notifications,
+    dispatch_notification,
+    is_in_quiet_hours,
+    process_due_reminders,
+)
 
 logger = logging.getLogger("lifeos.scheduler")
 settings = get_settings()
@@ -122,8 +127,10 @@ def _check_daily_briefings(now_utc: Optional[datetime] = None, db: Optional[Sess
                             title=title,
                             body=briefing["briefing_text"],
                             channel="morning_briefing",
+                            dedup_key=f"{user.id}:morning_briefing:{today_str}:{attempt_num}",
                             extra_payload={
-                                "route": "/my-day",
+                                "notification_type": "morning_briefing",
+                                "route": "my-day",
                                 "date": today_str,
                                 "attempt": attempt_num,
                                 "actions": ["open", "acknowledge", "dismiss"],
@@ -178,8 +185,69 @@ def _check_daily_briefings(now_utc: Optional[datetime] = None, db: Optional[Sess
                                 f"({rev['completion_percentage']}%). Open Evening Review to reflect and plan tomorrow."
                             ),
                             channel="evening_review",
+                            dedup_key=f"{user.id}:evening_review:{today_str}:{attempt_num}",
                             extra_payload={
-                                "route": "/my-day?tab=review",
+                                "notification_type": "evening_review",
+                                "route": "my-day",
+                                "tab": "review",
+                                "date": today_str,
+                                "attempt": attempt_num,
+                                "actions": ["open", "dismiss"],
+                            },
+                        )
+                        sent_count += 1
+
+            # --- 3. Morning Daily Intention & Follow-up Reminders ---
+            if uset.intention_enabled:
+                already_answered = uset.intention_answered_date == today_str
+                if not already_answered:
+                    existing_int = (
+                        session.query(DailyIntention)
+                        .filter(
+                            DailyIntention.user_id == user.id,
+                            DailyIntention.intention_date == today_str,
+                            DailyIntention.status.in_(["saved", "skipped"]),
+                        )
+                        .first()
+                    )
+                    already_answered = existing_int is not None
+                if not already_answered:
+                    int_slots = _compute_attempt_slots(
+                        local_now.date(),
+                        tz,
+                        uset.intention_time or "06:15",
+                        uset.intention_repeat_enabled,
+                        uset.intention_repeat_interval_minutes,
+                        uset.intention_max_attempts,
+                        uset.intention_end_time,
+                    )
+                    existing_int_logs = (
+                        session.query(NotificationLog)
+                        .filter(
+                            NotificationLog.user_id == user.id,
+                            NotificationLog.channel == "daily_intention",
+                            NotificationLog.title.contains(today_str),
+                        )
+                        .count()
+                    )
+                    due_int_slots = [s for s in int_slots if s <= local_now]
+                    if existing_int_logs < len(due_int_slots):
+                        attempt_num = existing_int_logs + 1
+                        title = (
+                            f"Morning Daily Intention ({today_str})"
+                            if attempt_num == 1
+                            else f"Daily Intention Reminder #{attempt_num} ({today_str})"
+                        )
+                        dispatch_notification(
+                            db=session,
+                            user_id=user.id,
+                            title=title,
+                            body="Good Morning! What do you want to accomplish today? Open My Day to write or skip today's intention.",
+                            channel="daily_intention",
+                            dedup_key=f"{user.id}:daily_intention:{today_str}:{attempt_num}",
+                            extra_payload={
+                                "notification_type": "daily_intention",
+                                "route": "my-day",
                                 "date": today_str,
                                 "attempt": attempt_num,
                                 "actions": ["open", "dismiss"],
@@ -200,6 +268,8 @@ def _scheduler_tick() -> None:
     db = SessionLocal()
     try:
         process_due_reminders(db)
+        if datetime.now(timezone.utc).minute == 0:
+            cleanup_old_notifications(db)
     except Exception as exc:
         logger.exception("Error in reminder scheduler tick: %s", exc)
     finally:

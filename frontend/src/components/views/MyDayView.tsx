@@ -73,13 +73,40 @@ export function MyDayView({ onNavigate, onRefresh }: MyDayViewProps) {
   } | null>(null);
   const [feedback, setFeedback] = useState("");
 
+  // Morning Daily Intention & Nightly Intention Review state
+  const [intentionData, setIntentionData] = useState<{
+    intention_date: string;
+    intention: {
+      id: string;
+      raw_text: string;
+      status: string;
+      completion_percentage: number;
+      goals: Array<{ id: string; title: string; description: string; status: string; carried_forward: boolean }>;
+    } | null;
+    study_suggestions: Array<{ id: string; title: string; minutes: number }>;
+  } | null>(null);
+  const [intentionText, setIntentionText] = useState("");
+  const [intentionSuggestions, setIntentionSuggestions] = useState<Array<{
+    title: string;
+    description: string;
+    priority: string;
+    estimated_minutes: number;
+    due_date: string;
+    already_exists: boolean;
+    selected?: boolean;
+  }> | null>(null);
+  const [intentionCarryIds, setIntentionCarryIds] = useState<Record<string, boolean>>({});
+
   const loadData = async () => {
-    const [m, e] = await Promise.all([
+    const [m, e, inten] = await Promise.all([
       apiFetch<NonNullable<typeof morning>>("/briefings/morning"),
       apiFetch<NonNullable<typeof evening>>("/briefings/evening"),
+      apiFetch<NonNullable<typeof intentionData>>("/intentions/today"),
     ]);
     setMorning(m);
     setEvening(e);
+    setIntentionData(inten);
+    setIntentionText(inten.intention?.raw_text || "");
     setAccomplishments(e.saved_review.accomplishments || "");
     setDifficulties(e.saved_review.difficulties || "");
     setImprovements(e.saved_review.improvements || "");
@@ -305,6 +332,140 @@ export function MyDayView({ onNavigate, onRefresh }: MyDayViewProps) {
                 )}
               </div>
             </div>
+          </div>
+
+          {/* Module 3: Morning Daily Intention (Optional, Independent) */}
+          <div className="card-surface p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-semibold text-base">Morning Daily Intention</h3>
+                <p className="text-xs text-muted">What do you want to accomplish today? (Optional — saves for today and connects to Nightly Review)</p>
+              </div>
+              {intentionData?.intention?.status && (
+                <span className="px-2.5 py-1 rounded-full text-[11px] bg-indigo-500/15 text-indigo-500 capitalize">
+                  Status: {intentionData.intention.status}
+                </span>
+              )}
+            </div>
+
+            {intentionData && intentionData.study_suggestions.length > 0 && (
+              <div className="p-3 rounded-xl surface-sub text-xs space-y-1">
+                <p className="font-semibold text-muted">Today&apos;s Scheduled Study Suggestions:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {intentionData.study_suggestions.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setIntentionText((prev) => (prev ? `${prev}\n- ${s.title}` : `- ${s.title}`))}
+                      className="px-2.5 py-1 rounded-lg btn-secondary text-[11px]"
+                    >
+                      + {s.title} ({s.minutes}m)
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <textarea
+              rows={4}
+              value={intentionText}
+              onChange={(e) => setIntentionText(e.target.value)}
+              placeholder={"- Complete React lesson 5\n- Finish college assignment\n- Practice JavaScript"}
+              className="w-full px-3 py-2.5 rounded-xl text-sm"
+            />
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!intentionText.trim()) return;
+                  await apiFetch("/intentions/today", {
+                    method: "POST",
+                    body: JSON.stringify({ raw_text: intentionText }),
+                  });
+                  setFeedback("Today's intention saved. Daily intention follow-ups stopped for today.");
+                  await loadData();
+                  onRefresh();
+                }}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium"
+              >
+                Save Today&apos;s Intention
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!intentionText.trim()) return;
+                  const res = await apiFetch<{ suggestions: NonNullable<typeof intentionSuggestions> }>("/intentions/today/convert-to-tasks", {
+                    method: "POST",
+                    body: JSON.stringify({ raw_text: intentionText }),
+                  });
+                  setIntentionSuggestions(res.suggestions.map((s) => ({ ...s, selected: !s.already_exists })));
+                }}
+                className="px-4 py-2 rounded-xl btn-secondary text-xs font-medium flex items-center gap-1.5"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-indigo-400" /> Convert to Tasks
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await apiFetch("/intentions/today/skip", { method: "POST" });
+                  setFeedback("Skipped today's intention.");
+                  await loadData();
+                }}
+                className="px-4 py-2 rounded-xl btn-secondary text-xs text-muted"
+              >
+                Skip for Today
+              </button>
+            </div>
+
+            {intentionSuggestions && (
+              <div className="p-4 rounded-xl surface-sub border-indigo-500/40 space-y-3 text-xs">
+                <div className="flex justify-between items-center">
+                  <strong>Approve Converted Tasks (Duplicate Check Active)</strong>
+                  <button onClick={() => setIntentionSuggestions(null)} className="text-muted">Close</button>
+                </div>
+                {intentionSuggestions.map((sg, idx) => (
+                  <div key={idx} className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={!!sg.selected}
+                      onChange={(e) => {
+                        const copy = [...intentionSuggestions];
+                        copy[idx] = { ...sg, selected: e.target.checked };
+                        setIntentionSuggestions(copy);
+                      }}
+                    />
+                    <input
+                      type="text"
+                      value={sg.title}
+                      onChange={(e) => {
+                        const copy = [...intentionSuggestions];
+                        copy[idx] = { ...sg, title: e.target.value };
+                        setIntentionSuggestions(copy);
+                      }}
+                      className="flex-1 min-w-[180px] px-2.5 py-1 rounded-lg text-xs"
+                    />
+                    {sg.already_exists && <span className="text-amber-500 text-[11px]">Duplicate</span>}
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const chosen = intentionSuggestions.filter((s) => s.selected);
+                    const r = await apiFetch<{ created_count: number }>("/intentions/today/approve-tasks", {
+                      method: "POST",
+                      body: JSON.stringify({ tasks: chosen }),
+                    });
+                    setIntentionSuggestions(null);
+                    setFeedback(`Created ${r.created_count} approved task(s).`);
+                    onRefresh();
+                  }}
+                  className="px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium"
+                >
+                  Approve &amp; Add Selected Tasks
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -608,6 +769,76 @@ export function MyDayView({ onNavigate, onRefresh }: MyDayViewProps) {
                       }}
                       className="px-2.5 py-1 rounded-lg text-xs"
                     />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Section: Morning Intention – End-of-Day Result */}
+          {intentionData?.intention && intentionData.intention.goals.length > 0 && (
+            <div className="card-surface p-6 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold text-sm">Morning Intention – End-of-Day Result</h3>
+                  <p className="text-xs text-muted">
+                    Original Morning Goals • Completion: {intentionData.intention.completion_percentage}%
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const selectedIds = Object.keys(intentionCarryIds).filter((id) => intentionCarryIds[id]);
+                    if (selectedIds.length === 0) return;
+                    const res = await apiFetch<{ carried_forward_count: number }>("/intentions/today/carry-forward", {
+                      method: "POST",
+                      body: JSON.stringify({ goal_ids: selectedIds }),
+                    });
+                    setFeedback(`Carried forward ${res.carried_forward_count} intention goal(s) to tomorrow.`);
+                    setIntentionCarryIds({});
+                    await loadData();
+                    onRefresh();
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs"
+                >
+                  Carry Forward Selected Intentions
+                </button>
+              </div>
+              <div className="space-y-2">
+                {intentionData.intention.goals.map((g) => (
+                  <div key={g.id} className="p-3 rounded-xl surface-sub flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-medium">{g.title}</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {(["yes", "partially", "no"] as const).map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={async () => {
+                            await apiFetch("/intentions/today/review", {
+                              method: "POST",
+                              body: JSON.stringify({ items: [{ id: g.id, status: st }] }),
+                            });
+                            await loadData();
+                          }}
+                          className={`px-2.5 py-1 rounded-lg capitalize ${
+                            g.status === st ? "bg-indigo-600 text-white" : "btn-secondary"
+                          }`}
+                        >
+                          {st}
+                        </button>
+                      ))}
+                      {(g.status === "partially" || g.status === "no") && !g.carried_forward && (
+                        <label className="flex items-center gap-1.5 ml-2">
+                          <input
+                            type="checkbox"
+                            checked={!!intentionCarryIds[g.id]}
+                            onChange={(e) => setIntentionCarryIds({ ...intentionCarryIds, [g.id]: e.target.checked })}
+                          />
+                          Carry forward to tomorrow
+                        </label>
+                      )}
+                      {g.carried_forward && <span className="text-emerald-500">Carried forward</span>}
+                    </div>
                   </div>
                 ))}
               </div>

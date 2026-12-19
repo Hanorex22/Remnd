@@ -38,6 +38,7 @@ export function DashboardView({
     timeline: Array<{ id: string; kind: string; title: string; time: string; priority: string }>;
   } | null>(null);
   const [nowStr, setNowStr] = useState("");
+  const [todayIntention, setTodayIntention] = useState<{ raw_text: string; status: string; completion_percentage: number } | null>(null);
 
   useEffect(() => {
     setNowStr(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
@@ -50,6 +51,9 @@ export function DashboardView({
   useEffect(() => {
     apiFetch<typeof analytics>("/reports/analytics").then(setAnalytics).catch(() => undefined);
     apiFetch<typeof briefing>("/briefings/morning").then(setBriefing).catch(() => undefined);
+    apiFetch<{ intention: typeof todayIntention }>("/intentions/today")
+      .then((res) => setTodayIntention(res.intention))
+      .catch(() => undefined);
   }, [tasks.length, reminders.length]);
 
   const hour = new Date().getHours();
@@ -84,6 +88,11 @@ export function DashboardView({
             <Sparkles className="w-4 h-4 text-cyan-400 shrink-0" />
             {analytics?.daily_motivation || "Ready to organize your day with clarity and focus."}
           </p>
+          {todayIntention?.raw_text && (
+            <p className="text-xs text-indigo-500 mt-1.5 cursor-pointer" onClick={() => onNavigate("my-day")}>
+              Today&apos;s Intention ({todayIntention.completion_percentage}%): {todayIntention.raw_text.slice(0, 120)}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-3 px-4 py-2.5 rounded-2xl surface-sub">

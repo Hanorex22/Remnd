@@ -46,6 +46,12 @@ export function SettingsView({ user, settings, onUpdated, onOpenRecycleBin }: Se
           evening_max_attempts: form.evening_max_attempts,
           evening_end_time: form.evening_end_time,
           evening_stop_on_complete: form.evening_stop_on_complete,
+          intention_enabled: form.intention_enabled,
+          intention_time: form.intention_time,
+          intention_repeat_enabled: form.intention_repeat_enabled,
+          intention_repeat_interval_minutes: form.intention_repeat_interval_minutes,
+          intention_max_attempts: form.intention_max_attempts,
+          intention_end_time: form.intention_end_time,
           default_reminder_interval_minutes: form.default_reminder_interval_minutes,
           timezone: form.timezone,
           working_hours_start: form.working_hours_start,
@@ -58,11 +64,17 @@ export function SettingsView({ user, settings, onUpdated, onOpenRecycleBin }: Se
           notification_sound: form.notification_sound,
           notifications_enabled: form.notifications_enabled,
           default_snooze_minutes: form.default_snooze_minutes,
+          notification_dismissed_retention_days: form.notification_dismissed_retention_days,
+          notification_read_retention_days: form.notification_read_retention_days,
+          notification_auto_cleanup_enabled: form.notification_auto_cleanup_enabled,
           theme: form.theme,
           accent_color: form.accent_color,
           language: form.language,
           high_energy_period: form.high_energy_period,
           daily_motivation_enabled: form.daily_motivation_enabled,
+          ai_enabled: form.ai_enabled,
+          ai_personalization_enabled: form.ai_personalization_enabled,
+          ai_require_confirmation: form.ai_require_confirmation,
           ai_provider: form.ai_provider,
           ai_model: form.ai_model,
           ai_custom_base_url: form.ai_custom_base_url,
@@ -214,7 +226,7 @@ export function SettingsView({ user, settings, onUpdated, onOpenRecycleBin }: Se
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Morning Assistant */}
             <div className="p-4 rounded-xl surface-sub space-y-3">
               <div className="flex items-center justify-between">
@@ -409,6 +421,71 @@ export function SettingsView({ user, settings, onUpdated, onOpenRecycleBin }: Se
                 </label>
               </div>
             </div>
+
+            {/* Morning Daily Intention */}
+            <div className="p-4 rounded-xl surface-sub space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold">Morning Daily Intention</span>
+                <label className="flex items-center gap-1.5 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={form.intention_enabled}
+                    onChange={(e) => setForm({ ...form, intention_enabled: e.target.checked })}
+                  />
+                  Enable
+                </label>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] text-muted mb-1">Asking Time</label>
+                  <input
+                    type="time"
+                    value={form.intention_time}
+                    onChange={(e) => setForm({ ...form, intention_time: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-muted mb-1">End Time</label>
+                  <input
+                    type="time"
+                    value={form.intention_end_time}
+                    onChange={(e) => setForm({ ...form, intention_end_time: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-muted mb-1">Repeat (min)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={720}
+                    value={form.intention_repeat_interval_minutes}
+                    onChange={(e) => setForm({ ...form, intention_repeat_interval_minutes: Number(e.target.value) || 15 })}
+                    className="w-full px-2.5 py-1.5 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-muted mb-1">Max Attempts</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={form.intention_max_attempts}
+                    onChange={(e) => setForm({ ...form, intention_max_attempts: Number(e.target.value) || 1 })}
+                    className="w-full px-2.5 py-1.5 rounded-lg text-xs"
+                  />
+                </div>
+              </div>
+              <label className="flex items-center gap-1.5 text-[11px]">
+                <input
+                  type="checkbox"
+                  checked={form.intention_repeat_enabled}
+                  onChange={(e) => setForm({ ...form, intention_repeat_enabled: e.target.checked })}
+                />
+                Repeat until saved or skipped
+              </label>
+            </div>
           </div>
         </div>
 
@@ -455,12 +532,38 @@ export function SettingsView({ user, settings, onUpdated, onOpenRecycleBin }: Se
               <label className="block text-[11px] text-muted mb-1">Quiet End</label>
               <input type="time" value={form.quiet_hours_end} onChange={(e) => setForm({ ...form, quiet_hours_end: e.target.value })} className="w-full px-3 py-2 rounded-xl surface-sub text-xs" />
             </div>
+            <div>
+              <label className="block text-[11px] text-muted mb-1">Dismissed Retention (days)</label>
+              <input type="number" min={1} max={365} value={form.notification_dismissed_retention_days ?? 7} onChange={(e) => setForm({ ...form, notification_dismissed_retention_days: Number(e.target.value) || 7 })} className="w-full px-3 py-2 rounded-xl surface-sub text-xs" />
+            </div>
+            <div>
+              <label className="block text-[11px] text-muted mb-1">Read Retention (days)</label>
+              <input type="number" min={1} max={365} value={form.notification_read_retention_days ?? 30} onChange={(e) => setForm({ ...form, notification_read_retention_days: Number(e.target.value) || 30 })} className="w-full px-3 py-2 rounded-xl surface-sub text-xs" />
+            </div>
+            <div className="flex items-end pb-2">
+              <label className="flex items-center gap-2 text-xs">
+                <input type="checkbox" checked={form.notification_auto_cleanup_enabled ?? true} onChange={(e) => setForm({ ...form, notification_auto_cleanup_enabled: e.target.checked })} />
+                Auto-Cleanup Logs
+              </label>
+            </div>
+            <div className="flex items-end pb-1">
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await apiFetch<{ deleted_count: number }>("/notifications/cleanup", { method: "POST" });
+                  setStatusMsg(`Cleaned ${res.deleted_count} expired notification log(s). Tasks & reminders untouched.`);
+                }}
+                className="px-3 py-2 rounded-xl btn-secondary text-xs"
+              >
+                Run Cleanup Now
+              </button>
+            </div>
           </div>
         </div>
 
         {/* Appearance & AI */}
         <div className="space-y-3 pt-4 border-t border-theme">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Appearance & AI Provider</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Appearance & AI Personal Assistant</h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
               <label className="block text-[11px] text-muted mb-1">Theme</label>
@@ -490,6 +593,20 @@ export function SettingsView({ user, settings, onUpdated, onOpenRecycleBin }: Se
               <label className="block text-[11px] text-muted mb-1">AI Model</label>
               <input type="text" value={form.ai_model} onChange={(e) => setForm({ ...form, ai_model: e.target.value })} className="w-full px-3 py-2 rounded-xl surface-sub text-xs" />
             </div>
+          </div>
+          <div className="flex flex-wrap gap-4 pt-1 text-xs">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={form.ai_enabled ?? true} onChange={(e) => setForm({ ...form, ai_enabled: e.target.checked })} />
+              Enable AI Personal Assistant
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={form.ai_personalization_enabled ?? true} onChange={(e) => setForm({ ...form, ai_personalization_enabled: e.target.checked })} />
+              AI Personalization
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={form.ai_require_confirmation ?? true} onChange={(e) => setForm({ ...form, ai_require_confirmation: e.target.checked })} />
+              Require Confirmation Before AI Actions
+            </label>
           </div>
         </div>
 

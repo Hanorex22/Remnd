@@ -5,7 +5,20 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import auth, briefings, life, recycle_bin, reminders, settings as settings_router, study, tasks, work_history
+from app.api.v1 import (
+    auth,
+    briefings,
+    intentions,
+    life,
+    notepad,
+    recycle_bin,
+    reminders,
+    resources,
+    settings as settings_router,
+    study,
+    tasks,
+    work_history,
+)
 from app.core.config import get_settings
 from app.core.database import Base, engine
 from app.core.security import rate_limit_api
@@ -55,3 +68,6 @@ app.include_router(briefings.router, prefix=API_PREFIX, dependencies=[Depends(ra
 app.include_router(work_history.router, prefix=API_PREFIX, dependencies=[Depends(rate_limit_api)])
 app.include_router(life.router, prefix=API_PREFIX, dependencies=[Depends(rate_limit_api)])
 app.include_router(recycle_bin.router, prefix=API_PREFIX, dependencies=[Depends(rate_limit_api)])
+app.include_router(notepad.router, prefix=API_PREFIX, dependencies=[Depends(rate_limit_api)])
+app.include_router(resources.router, prefix=API_PREFIX, dependencies=[Depends(rate_limit_api)])
+app.include_router(intentions.router, prefix=API_PREFIX, dependencies=[Depends(rate_limit_api)])

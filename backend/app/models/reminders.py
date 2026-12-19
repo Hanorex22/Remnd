@@ -25,6 +25,9 @@ class Reminder(Base, UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin):
     habit_id: Mapped[Optional[str]] = mapped_column(
         String(36), ForeignKey("habits.id", ondelete="SET NULL"), nullable=True
     )
+    note_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("notes.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     title: Mapped[str] = mapped_column(String(250), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
     reminder_date: Mapped[str] = mapped_column(String(16), nullable=False, index=True)  # YYYY-MM-DD
@@ -88,9 +91,12 @@ class NotificationLog(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     title: Mapped[str] = mapped_column(String(250), nullable=False)
     body: Mapped[str] = mapped_column(Text, default="", nullable=False)
     payload: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
-    # Status: delivered | failed | queued | read | acted
+    # Status: delivered | failed | queued | read | acted | acknowledged | dismissed | snoozed
     status: Mapped[str] = mapped_column(String(24), default="delivered", nullable=False, index=True)
     action_taken: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     is_read: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
+    dedup_key: Mapped[Optional[str]] = mapped_column(String(160), nullable=True, index=True)
+    dismissed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    acknowledged_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     delivered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

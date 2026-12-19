@@ -152,3 +152,18 @@ class AIConversation(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     actions_taken: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     pending_confirmation: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+
+
+class DailyIntention(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Morning Daily Intention & end-of-day completion tracking (preserved per date)."""
+
+    __tablename__ = "daily_intentions"
+
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    intention_date: Mapped[str] = mapped_column(String(16), nullable=False, index=True)  # YYYY-MM-DD
+    raw_text: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="pending", nullable=False)  # pending | saved | skipped
+    goals: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    completion_percentage: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

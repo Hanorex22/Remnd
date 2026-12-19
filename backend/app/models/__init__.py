@@ -4,6 +4,7 @@ from app.models.life import (
     AIConversation,
     Achievement,
     CalendarEvent,
+    DailyIntention,
     DailyReview,
     FocusSession,
     Goal,
@@ -11,10 +12,11 @@ from app.models.life import (
     HabitLog,
 )
 from app.models.reminders import NotificationLog, Reminder, ReminderSchedule
-from app.models.study import AIGeneratedPlan, StudyPlan, StudySession, StudySubject, StudyTopic
+from app.models.study import AIGeneratedPlan, StudyPlan, StudyResource, StudySession, StudySubject, StudyTopic
 from app.models.tasks import (
     Attachment,
     Note,
+    NoteFolder,
     Subtask,
     Task,
     TaskCategory,
